@@ -1,0 +1,16 @@
+{
+  "scope": "SYNTHETIC SYSTEMS TEST ONLY",
+  "seed": 42,
+  "checkpoint_id": "ConnectivityCNN_v1_seed42_epoch012_6291a11842f0",
+  "parameter_count": 16434,
+  "train_samples": 64,
+  "validation_samples": 32,
+  "best_epoch": 12,
+  "first_epoch_train_loss": 0.6915745437145233,
+  "best_epoch_train_loss_with_dropout": 0.04043568763881922,
+  "train_eval_loss": 0.009355076845874324,
+  "train_eval_accuracy": 1.0,
+  "validation_loss": 0.009351086802780628,
+  "validation_balanced_accuracy": 1.0,
+  "learning_target_passed": true
+}

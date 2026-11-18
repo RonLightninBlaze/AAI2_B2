@@ -1,0 +1,16 @@
+Observed validation environment (17 November 2026)
+Python: 3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]
+Platform: Linux-6.18.57-x86_64-with-glibc2.41
+torch: 2.15.0+cpu
+numpy: 2.3.5
+yaml: 6.0.3
+pytest: 9.2.0
+matplotlib: 3.10.8
+CPU intra-op threads for all model runs: 2
+CUDA available: False
+External pytest auto-plugins disabled for the recorded test run.
+Exact command: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests -q --junitxml=../tmp/task2_tests_final.xml
+Result: 42 passed, 1 skipped in 26.22s
+The skipped test is test_cuda_training_validation_checkpoint_cycle.
+No test failure or project warning was suppressed.
+The ordinary pytest command was also run before the final guard/CLI additions: 39 passed, 1 skipped; a host-installed anyio plugin emitted a pytest API deprecation warning.

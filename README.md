@@ -7,10 +7,16 @@ This project studies out-of-distribution detection and model uncertainty in an A
 | Task | Pair | Handoff | Repository status |
 | --- | --- | --- | --- |
 | 1 | A | Dataset audit and experimental split design | Pending integration under `data_pipeline/` |
-| 2 | B | CNN architecture and training prototype | Pending integration under `model/` |
+| 2 | B | CNN architecture and training prototype | Available in `model/` and [the Task 2 handoff](report/model_handoff_v1.md) |
 | 3 | C | Evaluation protocol and metric prototypes | Available in `evaluation/` and [the Task 3 handoff](report/evaluation_handoff_v1.md) |
 
 The group accepts the Block 1 handoffs at Checkpoint 1 before starting the production data pipeline, training, and final evaluation in Block 2.
+
+## Task 2 model prototype
+
+The [Task 2 quick start](README_TASK2.md) covers installation, CPU smoke tests, and sample outputs. The [model handoff](report/model_handoff_v1.md) documents the training and resume commands, checkpoint schema, and raw-logit export for Task 5.
+
+`requirements.txt` installs the evaluation dependencies. Install the appropriate PyTorch build and `requirements-task2.txt` to enable the model tests as well. Run `python -m pytest -q` from the repository root to test the installed components, or `python -m pytest tests/task2 -q` for the model suite specifically.
 
 ## Task 3 evaluation prototype
 

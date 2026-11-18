@@ -1,0 +1,18 @@
+extends: ../configs/cnn_v1.yaml
+experiment_id: synthetic_smoke_v1
+training:
+  max_epochs: 12
+data:
+  source: synthetic
+  release: synthetic_connectivity_v1
+  synthetic:
+    seed: 2026
+    train_samples: 64
+    validation_samples: 32
+    signal: 1.5
+    noise_std: 0.15
+output:
+  checkpoint_dir: results/task2_synthetic_v1/checkpoints
+  prediction_dir: results/task2_synthetic_v1/predictions
+runtime:
+  device: cpu

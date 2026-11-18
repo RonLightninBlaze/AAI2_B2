@@ -1,0 +1,2 @@
+scope,seed,checkpoint_id,parameter_count,train_samples,validation_samples,best_epoch,first_epoch_train_loss,best_epoch_train_loss_with_dropout,train_eval_loss,train_eval_accuracy,validation_loss,validation_balanced_accuracy,learning_target_passed
+SYNTHETIC SYSTEMS TEST ONLY,42,ConnectivityCNN_v1_seed42_epoch012_6291a11842f0,16434,64,32,12,0.6915745437145233,0.04043568763881922,0.009355076845874324,1.0,0.009351086802780628,1.0,True

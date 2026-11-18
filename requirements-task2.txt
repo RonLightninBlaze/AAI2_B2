@@ -1,0 +1,6 @@
+# Install your appropriate PyTorch build first; see README_TASK2.md.
+torch>=2.6,<3
+numpy>=1.26,<3
+PyYAML>=6,<7
+pytest>=8,<10
+matplotlib>=3.8,<4

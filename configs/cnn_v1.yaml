@@ -1,0 +1,30 @@
+# Frozen architecture and training defaults. Paths are relative to repo root.
+experiment_id: cnn_v1
+model:
+  name: ConnectivityCNN_v1
+  dropout: 0.30
+training:
+  optimizer: AdamW
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  batch_size: 32
+  max_epochs: 100
+  early_stopping_patience: 10
+  early_stopping_min_delta: 0.0001
+  monitor: val_loss
+  class_weights: null
+reproducibility:
+  seed: 42
+output:
+  checkpoint_dir: results/checkpoints
+  prediction_dir: results/predictions
+data:
+  source: npz
+  release: connectivity_release_v1
+  npz_path: data/processed/connectivity_release_v1/connectivity.npz
+  manifest_path: data/splits/split_manifest_v1.csv
+  missing_metadata: {}
+runtime:
+  device: auto
+  num_workers: 0
+  num_threads: 2
