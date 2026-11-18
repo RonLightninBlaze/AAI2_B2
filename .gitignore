@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+results/
+*.pt
+*.pth
+*.npz
+notes.md
+*.pdf
+!/AAI_B2_Project_Handoff_Specification.pdf
+!/Task_3_Detailed_Execution_Guide.pdf
+*.code-workspace

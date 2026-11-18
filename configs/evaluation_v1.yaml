@@ -1,0 +1,25 @@
+version: 1
+class_order: [TD, ASD]
+classification:
+  positive_class: ASD
+  metrics: [balanced_accuracy, roc_auc, macro_f1, sensitivity, specificity]
+error_detection:
+  positive: incorrect
+  score: one_minus_msp
+  metrics: [auroc, average_precision]
+shift_detection:
+  positive: shift_test
+  negative: id_test
+  score: one_minus_msp
+  metrics: [auroc, average_precision]
+  subgroup_by_diagnosis: true
+calibration:
+  temperature_fit_split: calibration
+  temperature_per_seed: true
+  metrics: [nll, brier_binary, ece]
+  ece_bins: 5
+  ece_strategy: quantile
+uncertainty:
+  bootstrap_unit: participant
+  bootstrap_resamples: 2000
+  bootstrap_seed: 3102026
