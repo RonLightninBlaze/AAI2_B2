@@ -1,6 +1,6 @@
 """Task 1 contract tests (Task 1 guide, section 6).
 
-    uv run pytest tests/ -v      (Colab: python -m pytest tests/ -v)
+    python -m pytest tests/test_audit_contract.py -v
 
 Part 1 (unit tests) needs no data and always runs.
 Part 2 checks the real audit output and is skipped until audit_abide.py has been run.

@@ -1,0 +1,11 @@
+subject_id,site_id,age,diagnosis,split
+SYN_001,SYN_A,14.5,TD,train
+SYN_002,SYN_B,16.0,ASD,train
+SYN_003,SYN_A,12.0,TD,validation
+SYN_004,SYN_B,17.5,ASD,validation
+SYN_005,SYN_A,18.0,TD,calibration
+SYN_006,SYN_B,19.0,ASD,calibration
+SYN_007,SYN_A,21.0,TD,id_test
+SYN_008,SYN_B,25.0,ASD,id_test
+SYN_009,SYN_A,10.5,TD,shift_test
+SYN_010,SYN_B,11.5,ASD,shift_test

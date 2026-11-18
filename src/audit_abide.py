@@ -1,8 +1,7 @@
 """Task 1 - ABIDE I metadata audit and predeclared shift decision (Pair A).
 
 Run from the project root:
-    uv run python -m src.audit_abide        (laptop, team environment)
-    python -m src.audit_abide               (Colab)
+    python -m src.audit_abide
 
 What it does (metadata only, no model, no connectivity matrices):
   1. Fetches ABIDE I PCP (C-PAC, filt_noglobal, rois_aal, quality_checked) with Nilearn.

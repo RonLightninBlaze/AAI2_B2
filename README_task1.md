@@ -3,28 +3,22 @@
 Metadata-only audit of ABIDE I (PCP, C-PAC, filt_noglobal, AAL) and the predeclared shift decision.
 No connectivity matrices and no model training happen here (those are Task 4 and Task 5).
 
-## Run on a laptop (team uv environment)
+## Run on a laptop
+
+Activate the shared Python environment before running the audit. The first run downloads the selected ROI time series into `data/raw/`. Running the audit at the project root writes the aggregate results, split specification, and draft feasibility memo there. [Project setup](README.md#setup)
 
 ```bash
-uv sync
-uv run python -m src.audit_abide      # downloads ~1,000 small files into data/raw/ the first time
-uv run pytest tests/ -v               # contract tests
+python -m src.audit_abide
+python -m pytest tests/test_audit_contract.py -v
 ```
 
 ## Run in Colab
 
 Open `notebooks/run_task1_colab.ipynb` and run the cells top to bottom (data goes to Google Drive).
 
-## Practice offline (fake data, invented numbers)
+## Practice offline
 
-```bash
-uv run python -m tests.make_synthetic_abide --out synthetic_abide
-ABIDE_DATA_DIR=synthetic_abide uv run python -m src.audit_abide
-uv run pytest tests/ -v
-```
-
-Afterwards delete `results/*` (keep `.gitkeep`), `report/shift_feasibility_v1.md`, `configs/split_spec_v1.yaml`,
-`data/processed/audit_table_v1.csv` and `synthetic_abide/` - never report fake numbers.
+Run the synthetic audit in a temporary output directory to keep the invented results separate from the ABIDE I audit. [Synthetic audit commands](README.md#dataset-audit)
 
 ## Files
 
@@ -38,6 +32,9 @@ Afterwards delete `results/*` (keep `.gitkeep`), `report/shift_feasibility_v1.md
 | `results/audit_run_info_v1.json` | Package versions, fetch arguments, counts |
 | `report/shift_feasibility_v1.md` | **Generated** decision memo; the last two sections are written by hand |
 | `report/decision_log_v1.md` | Every protocol choice and its approval |
+| [Dataset contract](report/dataset_contract_v1.md) | Matrix format, class order, preprocessing, and risk register |
+| [Split manifest specification](report/split_manifest_spec_v1.md) | Manifest schema and split allocation rules |
+| [Mock metadata](tests/fixtures/synthetic_split_manifest_v1.csv) | Invented participant records covering all five splits |
 | `tests/test_audit_contract.py` | Unit tests + checks on the real output (Task 1 guide, section 6) |
 | `tests/make_synthetic_abide.py` | Fake ABIDE folder for offline practice |
 | `data/processed/audit_table_v1.csv` | One row per participant - **git-ignored, never commit or share publicly** |

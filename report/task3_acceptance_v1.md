@@ -2,7 +2,7 @@
 
 **Scope:** Pair C's evaluation implementation against `tests/fixtures/synthetic_predictions_v1.csv`, **not** against ABIDE I.  
 **Specification:** Shared v1.0; Task 3 guide v1.0; `configs/evaluation_v1.yaml`.  
-**Current status:** Local prototype acceptance tested. Pair B's independent acceptance and whole-team Checkpoint 1 signoff remain pending.
+**Current status:** Local prototype acceptance tested. On 18 November 2026 the team confirmed Pair B's receiving check and Checkpoint 1 approval. [Block 1 checkpoint](block1_checkpoint_v1.md)
 
 ## Evidence produced by `python -m scripts.task3_acceptance`
 
@@ -40,8 +40,8 @@ This test does **not** establish:
 - [x] Required primary metric definitions, score directions, ECE/Brier conventions and bootstrap rules are documented.
 - [x] Clean-process acceptance runner is supplied and produces reproducible synthetic outputs.
 - [x] Synthetic temperature-scaling ranking invariance has an explicit automated check.
-- [ ] **Pair B** runs the fixture in a new environment, records exact versions/commit and acknowledges receipt.
-- [ ] **Whole team** approves Checkpoint 1; freeze the code/config version for Block 2.
+- [x] **Pair B** verifies that it can evaluate the fixture, as confirmed at Checkpoint 1.
+- [x] **Whole team** approves the Block 1 handoffs at Checkpoint 1.
 - [ ] For Task 6, reconcile final predictions and all metadata to Pair A's **frozen** participant manifest.
 
 No real participant observations are included in the distributed Task 3 fixture. Preserve upstream ownership of data, model, and shift decisions. Any post-freeze change requires a new versioned interface decision and approval from the group.

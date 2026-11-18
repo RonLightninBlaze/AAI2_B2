@@ -1,9 +1,8 @@
 """Create a FAKE ABIDE PCP folder with the same layout Nilearn uses, for offline practice and tests.
 
-    uv run python -m tests.make_synthetic_abide --out synthetic_abide [--few-children]
+    python -m tests.make_synthetic_abide --out synthetic_abide [--few-children]
 
-Then run the audit against it:
-    ABIDE_DATA_DIR=synthetic_abide uv run python -m src.audit_abide
+Use a separate audit output root as shown in the project README.
 
 Nilearn finds the files already on disk and does not download anything.
 The numbers are invented - never report them as results.
