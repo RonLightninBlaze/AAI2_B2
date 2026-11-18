@@ -1,0 +1,31 @@
+# Task 1 - data source contract (version 1)
+# Frozen at Checkpoint 0/1. Any change -> data_source_v2.yaml + entry in report/decision_log_v1.md
+version: 1
+source:
+  dataset: ABIDE-I-PCP
+  pipeline: cpac            # C-PAC
+  strategy: filt_noglobal   # band-pass 0.01-0.1 Hz, no global-signal regression
+  derivative: rois_aal      # AAL ROI time series, expected 116 ROIs
+  quality_checked: true     # PCP / Nilearn default quality filter
+  expected_n_rois: 116
+
+# Exact arguments passed to nilearn.datasets.fetch_abide_pcp (do not change silently)
+fetch_args:
+  pipeline: cpac
+  band_pass_filtering: true
+  global_signal_regression: false
+  derivatives: [rois_aal]
+  quality_checked: true
+
+# Where the data lives. Never hard-code a personal path in code.
+# Set the environment variable ABIDE_DATA_DIR (e.g. a Google Drive folder in Colab);
+# if it is not set, the team's data/raw folder is used.
+data_dir_default: data/raw
+
+labels:
+  source_dx_group: {1: ASD, 2: TD}   # ABIDE DX_GROUP coding
+  project_labels: {0: TD, 1: ASD}    # project coding used everywhere downstream
+  dx_to_project: {2: 0, 1: 1}        # explicit remap: control -> 0, autism -> 1
+
+# Age bands used only for the descriptive audit tables
+audit_age_bands: [[0, 12], [12, 13], [13, 14], [14, 18], [18, 25.0001], [25.0001, 100]]

@@ -1,0 +1,22 @@
+{
+  "run_utc": "2026-11-08 18:06 UTC",
+  "python": "3.13.18",
+  "numpy": "2.4.6",
+  "pandas": "2.2.3",
+  "nilearn": "0.13.1",
+  "scikit_learn": "1.6.1",
+  "fetch_args": {
+    "pipeline": "cpac",
+    "band_pass_filtering": true,
+    "global_signal_regression": false,
+    "derivatives": [
+      "rois_aal"
+    ],
+    "quality_checked": true
+  },
+  "data_dir_source": "ABIDE_DATA_DIR",
+  "n_returned_by_fetch": 871,
+  "n_eligible": 871,
+  "git_commit": null,
+  "selected_shift": "A1"
+}

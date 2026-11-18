@@ -1,58 +1,61 @@
 # AAI2_B2
 
-This project studies out-of-distribution detection and model uncertainty in an ASD-vs-TD classifier trained on ABIDE I resting-state functional connectivity. The [shared handoff specification](AAI_B2_Project_Handoff_Specification.pdf) defines the interfaces and protocol for both project blocks.
+AAI2_B2 studies how confidently a classifier trained on resting-state functional connectivity predicts autism spectrum disorder (ASD) versus typically developing (TD) controls in ABIDE I. The project uses time series from 116 AAL brain regions to build connectivity matrices. A convolutional neural network (CNN) predicts diagnosis, and the evaluation compares classification performance, error detection, distribution shift, and probability calibration.
 
-## Block 1 handoffs
+## Project workflow
 
-| Task | Pair | Handoff | Repository status |
-| --- | --- | --- | --- |
-| 1 | A | Dataset audit and experimental split design | Pending integration under `data_pipeline/` |
-| 2 | B | CNN architecture and training prototype | Available in `model/` and [the Task 2 handoff](report/model_handoff_v1.md) |
-| 3 | C | Evaluation protocol and metric prototypes | Available in `evaluation/` and [the Task 3 handoff](report/evaluation_handoff_v1.md) |
+| Stage | Implementation and handoff |
+| --- | --- |
+| Dataset audit and split design | `src/audit_abide.py` audits metadata and ROI availability. The audit selected age shift A1, with participants under 12 in the shifted group and ages 12 through 25 in the in-distribution pool. [Audit setup](README_task1.md) · [Shift feasibility](report/shift_feasibility_v1.md) · [Split rules](configs/split_spec_v1.yaml) |
+| Dataset preparation | The production pipeline will build and validate connectivity matrices, freeze the participant split manifest, and record the handling of constant ROI time series. [Decision log](report/decision_log_v1.md) |
+| Model training and export | `model/` contains the CNN, training, checkpointing, and raw-logit export. The production runs will use the frozen dataset release. [Model setup](README_TASK2.md) · [Data and checkpoint contracts](report/model_handoff_v1.md) |
+| Evaluation and analysis | `evaluation/` contains classification, calibration, error and shift detection, and participant-level uncertainty estimates. The final analysis will use the production predictions. [Evaluation guide](report/evaluation_handoff_v1.md) · [Metric specification](report/metric_spec_v1.md) |
 
-The group accepts the Block 1 handoffs at Checkpoint 1 before starting the production data pipeline, training, and final evaluation in Block 2.
+`configs/` holds versioned settings, `experiments/` holds runnable experiment configurations, and `tests/` covers the audit, model, and evaluation. `report/` holds decisions and handoffs.
 
-## Task 2 model prototype
+## Run the components
 
-The [Task 2 quick start](README_TASK2.md) covers installation, CPU smoke tests, and sample outputs. The [model handoff](report/model_handoff_v1.md) documents the training and resume commands, checkpoint schema, and raw-logit export for Task 5.
+### Dataset audit
 
-`requirements.txt` installs the evaluation dependencies. Install the appropriate PyTorch build and `requirements-task2.txt` to enable the model tests as well. Run `python -m pytest -q` from the repository root to test the installed components, or `python -m pytest tests/task2 -q` for the model suite specifically.
+The audit uses Python 3.13 and the dependencies in `uv.lock`. From the project root, use a dedicated environment for the audit.
 
-## Task 3 evaluation prototype
+```bash
+export UV_PROJECT_ENVIRONMENT=.venv-audit
+uv sync
+uv run pytest -q tests/test_audit_contract.py
+```
 
-Task 3 provides reusable evaluation modules, a synthetic logits fixture, the frozen metric configuration, and a clean-process acceptance procedure. See the [Task 3 execution guide](Task_3_Detailed_Execution_Guide.pdf) for its scope and deliverables.
+Tests that read an audit table run when `data/processed/audit_table_v1.csv` is available. To try the audit with synthetic inputs, use a temporary output root so the checked-in audit outputs and split design are preserved.
 
-### Quick start (from this directory)
+```bash
+audit_run=$(mktemp -d)
+mkdir -p "$audit_run/configs"
+cp configs/data_source_v1.yaml configs/shift_rules_v1.yaml "$audit_run/configs/"
+uv run python -m tests.make_synthetic_abide --out "$audit_run/synthetic_abide"
+ABIDE_DATA_DIR="$audit_run/synthetic_abide" uv run python -m src.audit_abide --root "$audit_run"
+```
+
+### Model and evaluation
+
+Install the evaluation dependencies in a Python virtual environment. For training and model tests, also install the appropriate PyTorch build and the dependencies from `requirements-task2.txt`. CPU and GPU setup instructions are in the [model quick start](README_TASK2.md).
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m pytest -q
-python -m scripts.task3_acceptance --out-dir results/task3_acceptance_v1
+python -m scripts.task3_acceptance --resamples 100 --out-dir results/evaluation_smoke
 ```
 
-The acceptance runner uses the Task 3 guide's default **2,000 bootstrap resamples per seed**, generates CSVs and figures, checks temperature invariance, and produces `results/task3_acceptance_v1/acceptance_summary.json` with file hashes and reproducibility metadata. To smoke-test faster without producing report-quality bootstrap intervals, add `--resamples 100` and select a distinct output directory.
+With PyTorch and the model dependencies installed, run the model tests and a synthetic training job.
 
-**Read these first:** `report/metric_spec_v1.md` (formulas, directions, undefined cases), `report/evaluation_handoff_v1.md` (all API/CLI calls and receiving-pair checklist), and `report/task3_acceptance_v1.md` (what is and is not validated). The frozen configuration is `configs/evaluation_v1.yaml`.
+```bash
+python -m pytest -q tests/task2
+python -m model.train train --config experiments/synthetic_smoke_v1.yaml --device cpu --run-id synthetic_smoke_local_v1
+```
 
-### Modules
+## Data and prediction contracts
 
-| File | Component |
-|---|---|
-| `evaluation/schema.py` | Prediction CSV contract / leakage checks |
-| `evaluation/probabilities.py` | Stable two-logit softmax, MSP, `1-MSP` |
-| `evaluation/classification.py` | Balanced accuracy, diagnostic ROC-AUC, macro F1, sensitivity, specificity, confusion matrix |
-| `evaluation/detection.py` | Prediction-error and ID-vs-shift AUROC/AP; TD/ASD shift checks |
-| `evaluation/selective.py` | Risk–coverage, discrete AURC |
-| `evaluation/calibration.py` | NLL, binary Brier, five-bin confidence-quantile ECE, reliability |
-| `evaluation/temperature.py` | Per-seed T fit on calibration only; before/after metrics, invariant |
-| `evaluation/bootstrap.py` | Participant bootstrap CIs; independent seed summary |
-| `evaluation/plots.py` | ROC/PR plots and MSP distributions |
-| `scripts/task3_acceptance.py` | Synthetic end-to-end acceptance runner |
-
-Canonical predictions require `subject_id,split,y_true,logit_td,logit_asd,seed,checkpoint_id`; `0=TD`, `1=ASD` and logits in that order. Error detection positive = incorrect, shift detection positive = `shift_test`; score = `1-MSP`. Fit temperature on `calibration`, **never on test sets**. No model selection, threshold tuning, or changed cohort based on held-out metrics.
-
-### Clean handoff
-
-Pair B independently runs the tests and acceptance runner from a new environment, records the tested git commit and dependency versions, and verifies that **real** exported predictions align with Pair A's frozen split manifest. The Task 3 synthetic checks do not establish validity of the ABIDE cohort, CNN accuracy, clinical significance, or real-data distribution-shift results. The team accepts the Block 1 handoff at integration Checkpoint 1; final scientific analysis is Task 6.
+- The model takes `float32` connectivity matrices with shape `[N, 1, 116, 116]`. Its two logits are ordered TD, ASD, with labels `0` and `1` respectively.
+- The manifest assigns each participant to one of `train`, `validation`, `calibration`, `id_test`, or `shift_test`. Validation is used for model selection. Fit temperature on the calibration split and reserve the two test sets for evaluation.
+- Prediction CSVs include `subject_id`, `split`, `y_true`, `logit_td`, `logit_asd`, `seed`, and `checkpoint_id`. Error and shift detection use one minus maximum softmax probability.
+- Keep participant-level inputs, split manifests, and production outputs local under `data/` and `results/`. The versioned results contain aggregate audit evidence and a synthetic model run.

@@ -1,0 +1,31 @@
+# Task 1 - predeclared shift decision rules (version 1)
+# Copied from the Task 1 Detailed Execution Guide v1.0, sections 4.5 and 4.6.
+# Fixed BEFORE looking at any model result. Do not edit after the audit has run.
+version: 1
+
+age_shift:
+  # Evaluated in this order; the FIRST candidate that passes the gate is accepted.
+  candidates:
+    - {name: A1, shift_max_age_exclusive: 12, id_min_age: 12, id_max_age: 25}
+    - {name: A2, shift_max_age_exclusive: 13, id_min_age: 13, id_max_age: 25}
+    - {name: A3, shift_max_age_exclusive: 14, id_min_age: 14, id_max_age: 25}
+  gate:
+    shift_min_per_class: 25        # target >= 25 participants per class in shift_test
+    shift_warn_below_per_class: 30 # document if a class has fewer than 30
+    id_min_per_class: 100          # target >= 100 per class in the ID pool
+    shift_min_sites_per_class: 2   # >= 2 sites contribute to each class in the shifted group
+    min_overlapping_sites: 1       # at least one site in both ID and shifted groups;
+                                   # the overlap FRACTION is reported for a group judgement
+
+site_shift_fallback:
+  min_per_class: 20                # candidate site needs >= 20 per diagnosis
+  preferred_min_per_class: 25      # sites with >= 25 per class are ranked first
+  # Ranking (our reading of guide 4.6, confirm at the checkpoint):
+  #   1. meets preferred_min_per_class  2. larger total N  3. larger minimum class count
+  #   4. more balanced classes (smaller |TD - ASD| / N)  5. SITE_ID alphabetical
+  ranking: [preferred, total_n_desc, min_class_desc, imbalance_asc, site_id_asc]
+
+id_split:
+  fractions: {train: 0.60, validation: 0.15, calibration: 0.10, id_test: 0.15}
+  stratify_by: diagnosis
+  seed: 20261031

@@ -1,0 +1,6 @@
+section,group,count
+returned_by_fetch,all,871
+eligible,all,871
+eligible,TD,468
+eligible,ASD,403
+info_flat_roi,>=1 flat ROI (not excluded),54

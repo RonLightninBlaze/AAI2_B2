@@ -1,0 +1,21 @@
+[project]
+name = "aai2-b2"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "ipykernel>=7.4.0",
+    "matplotlib>=3.11.2",
+    "nilearn>=0.14.1",
+    "numpy>=2.5.4",
+    "pandas>=3.1.0",
+    "pyyaml>=6.0.3",
+    "scikit-learn>=1.9.1",
+    "seaborn>=0.13.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
