@@ -11,6 +11,8 @@ synthetic_abide/
 *.nii.gz
 Phenotypic_V1_0b_preprocessed1.csv
 results/
+/exports/
+.ipynb_checkpoints/
 *.pt
 *.pth
 *.npz

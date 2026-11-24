@@ -6,7 +6,9 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+import platform
 import re
+import subprocess
 from tempfile import TemporaryDirectory
 
 import numpy as np
@@ -14,6 +16,7 @@ import pandas as pd
 import yaml
 
 from src.audit_abide import assign_roles
+from src.release_validation import sha256_file, write_release_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 ID_SPLITS = ("train", "validation", "calibration", "id_test")
@@ -139,9 +142,17 @@ def write_variant(staged, destination, name, cohort, matrices, included, exclusi
     return frame.groupby(["split", "diagnosis"]).size().rename("count").reset_index().to_dict("records")
 
 
-def build_releases(audit_path, raw_dir, split_spec_path, shift_rules_path, output_dir, exclude_scope):
+def build_releases(audit_path, raw_dir, split_spec_path, shift_rules_path, output_dir, exclude_scope,
+                   acceptance_record=None):
     if exclude_scope not in ("all", "train"):
         raise ValueError("Exclusion scope must be 'all' or 'train'")
+    acceptance = None
+    if acceptance_record is not None:
+        acceptance = json.loads(Path(acceptance_record).read_text(encoding="utf-8"))
+        if not isinstance(acceptance, dict) or set(acceptance) != {"keep", "exclude"}:
+            raise ValueError("Acceptance JSON requires separate keep and exclude sign-off records")
+        if any(not isinstance(record, dict) or not record for record in acceptance.values()):
+            raise ValueError("Both variants require nonempty external acceptance records")
     output_dir = output_dir.resolve()
     if output_dir.exists():
         raise FileExistsError(f"Release directory already exists: {output_dir}")
@@ -152,29 +163,53 @@ def build_releases(audit_path, raw_dir, split_spec_path, shift_rules_path, outpu
         "audit": audit_path.read_bytes(),
         "split_spec": split_spec_path.read_bytes(),
         "shift_rules": shift_rules_path.read_bytes(),
+        "source_config": (ROOT / "configs/data_source_v1.yaml").read_bytes(),
+        "preprocess_config": (ROOT / "configs/preprocess_config_v1.yaml").read_bytes(),
     }
+    preprocessing = yaml.safe_load(inputs["preprocess_config"])
+    if (preprocessing["n_rois"] != N_ROIS
+            or preprocessing["connectivity"]["clip_epsilon"] != CLIP_EPSILON
+            or preprocessing["connectivity"]["dtype"] != "float32"
+            or preprocessing["connectivity"]["diagonal"] != "zero"
+            or preprocessing["cross_subject_transform"] is not None):
+        raise ValueError("Preprocessing configuration disagrees with the versioned producer")
     audit = pd.read_csv(
         BytesIO(inputs["audit"]),
         dtype={"subject_id": "string", "site_id": "string", "roi_path": "string"},
         keep_default_na=False,
     )
     split_spec = yaml.safe_load(inputs["split_spec"])
-    cohort = assign_splits(audit, split_spec, yaml.safe_load(inputs["shift_rules"]))
+    shift_rules = yaml.safe_load(inputs["shift_rules"])
+    cohort = assign_splits(audit, split_spec, shift_rules)
     if cohort.empty:
         raise ValueError("The audit contains no eligible participants within the age design")
 
     raw_dir = raw_dir.resolve()
     matrices = np.empty((len(cohort), 1, N_ROIS, N_ROIS), dtype=np.float32)
     flat_indices = []
+    source_records = []
     for i, row in enumerate(cohort.itertuples(index=False)):
         path = (raw_dir / row.roi_path).resolve()
         if not path.is_relative_to(raw_dir):
             raise ValueError(f"ROI path for subject {row.subject_id} is outside the raw data directory")
         try:
-            matrices[i, 0], flat = connectivity(np.loadtxt(path, ndmin=2))
+            raw_bytes = path.read_bytes()
+            timeseries = np.loadtxt(BytesIO(raw_bytes), ndmin=2)
+            matrices[i, 0], flat = connectivity(timeseries)
         except (OSError, ValueError) as error:
             raise ValueError(f"Could not process ROI data for subject {row.subject_id}: {error}") from error
         flat_indices.append(flat)
+        source_records.append({"subject_id": row.subject_id, "roi_path": row.roi_path,
+                               "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+                               "n_timepoints": timeseries.shape[0], "n_rois": timeseries.shape[1]})
+
+    label_mapping_verified = "dx_group_source" in cohort.columns
+    if label_mapping_verified:
+        mapped = pd.to_numeric(cohort["dx_group_source"], errors="raise").map({2: 0, 1: 1})
+        if mapped.isna().any() or not mapped.eq(cohort["diagnosis"]).all():
+            raise ValueError("Audit source DX_GROUP does not match the frozen TD/ASD mapping")
+    if acceptance is not None and not label_mapping_verified:
+        raise ValueError("Accepted release requires dx_group_source evidence in the source audit")
 
     has_flat = np.array([len(indices) > 0 for indices in flat_indices])
     drop = has_flat if exclude_scope == "all" else has_flat & cohort["split"].eq("train").to_numpy()
@@ -204,6 +239,14 @@ def build_releases(audit_path, raw_dir, split_spec_path, shift_rules_path, outpu
             ),
         }
         qc.to_csv(staged / "roi_qc_v1.csv", index=False)
+        source_inventory = pd.DataFrame(source_records)
+        source_inventory.to_csv(staged / "source_inventory_v1.csv", index=False)
+        try:
+            git_commit = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=ROOT, stderr=subprocess.DEVNULL, text=True,
+            ).strip()
+        except (OSError, subprocess.CalledProcessError):
+            git_commit = None
         info = {
             "version": 1,
             "atlas": "AAL",
@@ -219,8 +262,50 @@ def build_releases(audit_path, raw_dir, split_spec_path, shift_rules_path, outpu
             "participants_with_flat_rois": int(has_flat.sum()),
             "participants_excluded_for_flat_rois": int(drop.sum()),
             "split_class_counts": counts,
+            "status": "ACCEPTED" if acceptance is not None else "NONFINAL",
+            "label_mapping_verified_against_source": label_mapping_verified,
+            "git_commit": git_commit,
+            "software": {"python": platform.python_version(), "numpy": np.__version__,
+                         "pandas": pd.__version__, "pyyaml": yaml.__version__},
+            "implementation_sha256": {"preprocessing.py": sha256_file(Path(__file__)),
+                                       "release_validation.py": sha256_file(ROOT / "src/release_validation.py")},
         }
         (staged / "release_info_v1.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+        age_rule = next(rule for rule in shift_rules["age_shift"]["candidates"]
+                        if rule["name"] == split_spec["shift"]["candidate"])
+        for name in ("keep", "exclude"):
+            directory = staged / name
+            # Every hashed input needed to inspect this variant travels with it.
+            for key, filename in (("source_config", "data_source_v1.yaml"),
+                                  ("preprocess_config", "preprocess_config_v1.yaml"),
+                                  ("split_spec", "split_spec_v1.yaml"),
+                                  ("shift_rules", "shift_rules_v1.yaml")):
+                (directory / filename).write_bytes(inputs[key])
+            frame = pd.read_csv(directory / "split_manifest_v1.csv", dtype={"subject_id": str})
+            frame.groupby(["split", "diagnosis", "site_id"]).size().rename("count").reset_index().to_csv(
+                directory / "site_diagnosis_split_counts_v1.csv", index=False,
+            )
+            frame.groupby(["split", "diagnosis"])["age"].agg(
+                ["count", "min", "max", "mean", "median"],
+            ).reset_index().to_csv(directory / "age_summary_v1.csv", index=False)
+            excluded = pd.read_csv(directory / "exclusions_v1.csv", keep_default_na=False)
+            excluded["exclusion_reason"].value_counts().rename_axis("reason").rename("count").reset_index().to_csv(
+                directory / "exclusion_reason_counts_v1.csv", index=False,
+            )
+            source_inventory[source_inventory["subject_id"].isin(frame["subject_id"])].to_csv(
+                directory / "source_inventory_v1.csv", index=False,
+            )
+            qc[qc["subject_id"].isin(frame["subject_id"])].to_csv(directory / "roi_qc_v1.csv", index=False)
+            (directory / "release_info_v1.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+            write_release_manifest(
+                directory, f"{output_dir.name}_{name}", kind="abide",
+                provenance={"input_sha256": info["input_sha256"], "git_commit": git_commit,
+                            "software": info["software"], "variant": name,
+                            "exclude_scope": exclude_scope,
+                            "label_mapping_verified_against_source": label_mapping_verified},
+                protocol={"age_shift": age_rule, "gate": shift_rules["age_shift"]["gate"]},
+                acceptance=acceptance[name] if acceptance is not None else None,
+            )
         if output_dir.exists():
             raise FileExistsError(f"Release directory already exists: {output_dir}")
         staged.rename(output_dir)
@@ -235,9 +320,12 @@ def main():
     parser.add_argument("--shift-rules", type=Path, default=Path("configs/shift_rules_v1.yaml"))
     parser.add_argument("--output-dir", type=Path, default=Path("data/processed/connectivity_release_v1"))
     parser.add_argument("--exclude-scope", choices=("all", "train"), default="all")
+    parser.add_argument("--acceptance-record", type=Path,
+                        help="External JSON with keep/exclude dated Pair A/B/C sign-offs; default NONFINAL")
     args = parser.parse_args()
     try:
-        build_releases(args.audit, args.raw_dir, args.split_spec, args.shift_rules, args.output_dir, args.exclude_scope)
+        build_releases(args.audit, args.raw_dir, args.split_spec, args.shift_rules, args.output_dir,
+                       args.exclude_scope, args.acceptance_record)
     except (OSError, KeyError, ValueError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
 

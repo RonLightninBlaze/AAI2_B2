@@ -6,6 +6,7 @@ import pytest
 import yaml
 
 from src.preprocessing import assign_splits, build_releases, connectivity
+from src.release_validation import validate_release
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -82,6 +83,13 @@ def test_paired_releases_preserve_ids_and_split_assignments(tmp_path, scope):
         assert paths["data"]["release"] == f"test_release_{name}"
         assert Path(paths["data"]["manifest_path"]).resolve() == release / name / "split_manifest_v1.csv"
         assert Path(paths["data"]["npz_path"]).resolve() == release / name / "connectivity.npz"
+        intake = validate_release(release / name)
+        assert intake["status"] == "NONFINAL"
+        assert intake["release_id"] == f"test_release_{name}"
+        assert intake["post_qc_gate_failures"]
+        assert (release / name / "source_inventory_v1.csv").is_file()
+        with pytest.raises(ValueError, match="ACCEPTED"):
+            validate_release(release / name, require_accepted=True)
 
     with pytest.raises(FileExistsError):
         build_releases(audit_path, tmp_path, split_spec, shift_rules, release, scope)

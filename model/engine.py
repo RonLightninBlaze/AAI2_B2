@@ -57,6 +57,10 @@ def train_one_epoch(model, loader, optimizer, device, class_weights=None):
         if not math.isfinite(loss.item()):
             raise ValueError("Non-finite training loss")
         loss.backward()
+        if any(parameter.grad is not None and not torch.isfinite(parameter.grad).all()
+               for parameter in model.parameters()):
+            optimizer.zero_grad(set_to_none=True)
+            raise ValueError("Non-finite training gradients; optimizer update refused")
         optimizer.step()
         total += float(losses.detach().sum().item())
         denominator += denom

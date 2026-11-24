@@ -15,7 +15,8 @@ import warnings
 import numpy as np
 import torch
 import yaml
-from .cnn import ConnectivityCNN, count_parameters
+from .cnn import count_parameters
+from .registry import MODEL_SPECS, build_model
 from .config import load_config, validate_config, resume_signature
 from .data import load_bundle, make_loader, save_bundle
 from .engine import train_one_epoch, validate
@@ -134,11 +135,12 @@ def run_training(config, *, bundle=None, resume=None, stop_after_epochs=None):
     kwargs = dict(batch_size=t["batch_size"], num_workers=runtime["num_workers"], pin_memory=device.type == "cuda")
     train_loader = make_loader(bundle, ["train"], shuffle=True, generator=generator, **kwargs)
     val_loader = make_loader(bundle, ["validation"], **kwargs)
-    model = ConnectivityCNN(dropout=config["model"]["dropout"]).to(device)
+    model_name = config["model"]["name"]
+    model = build_model(model_name, {"dropout": config["model"]["dropout"]}).to(device)
     parameter_count = count_parameters(model)
-    if parameter_count != 16434:
-        raise ValueError("Frozen v1 architecture must have 16,434 trainable parameters")
-    print(f"model=ConnectivityCNN_v1 parameters={parameter_count} seed={seed} device={device}", flush=True)
+    initialization_sha256 = weights_digest(model.state_dict())
+    config_sha256 = hashlib.sha256(json.dumps(config, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    print(f"model={model_name} parameters={parameter_count} seed={seed} device={device}", flush=True)
     optimizer = torch.optim.AdamW(model.parameters(), lr=t["learning_rate"], weight_decay=t["weight_decay"])
     stopper = EarlyStopping(t["early_stopping_patience"], t["early_stopping_min_delta"])
     env, source_digest = environment_info(device), implementation_digest()
@@ -191,8 +193,9 @@ def run_training(config, *, bundle=None, resume=None, stop_after_epochs=None):
         train_stats = train_one_epoch(model, train_loader, optimizer, device, class_weights)
         val_stats = validate(model, val_loader, device)
         improved = stopper.update(val_stats["loss"], epoch)
-        identifier = checkpoint_identifier(model.state_dict(), seed, epoch)
+        identifier = checkpoint_identifier(model.state_dict(), seed, epoch, model_name)
         history.append({"epoch": epoch, "train_loss": train_stats["loss"],
+                        "train_balanced_accuracy": train_stats.get("balanced_accuracy"),
                         "train_accuracy": train_stats["accuracy"], "val_loss": val_stats["loss"],
                         "val_balanced_accuracy": val_stats["balanced_accuracy"],
                         "val_accuracy": val_stats["accuracy"],
@@ -200,7 +203,7 @@ def run_training(config, *, bundle=None, resume=None, stop_after_epochs=None):
                         "checkpoint_id": identifier, "accepted_as_best": improved,
                         "best_epoch": stopper.best_epoch, "bad_epochs": stopper.bad_epochs})
         state = {
-            "schema_version": SCHEMA_VERSION, "model_name": "ConnectivityCNN_v1",
+            "schema_version": SCHEMA_VERSION, "model_name": model_name,
             "model_config": {"dropout": config["model"]["dropout"]},
             "model_state_dict": deepcopy(model.state_dict()),
             "optimizer_state_dict": deepcopy(optimizer.state_dict()), "scheduler_state_dict": None,
@@ -211,6 +214,7 @@ def run_training(config, *, bundle=None, resume=None, stop_after_epochs=None):
             "early_stopping": {"bad_epochs": stopper.bad_epochs, "best_epoch": stopper.best_epoch},
             "data_fingerprint": fingerprint, "history": deepcopy(history), "environment": env,
             "implementation_sha256": source_digest, "resolved_class_weights": class_weights,
+            "config_sha256": config_sha256, "initialization_sha256": initialization_sha256,
         }
         if improved:
             best_snapshot = deepcopy(state)
@@ -226,7 +230,9 @@ def run_training(config, *, bundle=None, resume=None, stop_after_epochs=None):
     if not history:
         raise RuntimeError("No completed epoch/checkpoint")
     reason = ("early_stopping" if stopper.stopped else "max_epochs" if history[-1]["epoch"] >= t["max_epochs"] else "interrupted_after_epoch")
-    manifest = {"experiment_id": config["experiment_id"], "model_config_version": "cnn_v1",
+    manifest = {"experiment_id": config["experiment_id"], "model_name": model_name,
+                "model_config_version": MODEL_SPECS[model_name]["config_version"],
+                "config_sha256": config_sha256, "initialization_sha256": initialization_sha256,
                 "data_release": bundle.release, "data_fingerprint": fingerprint,
                 "seed": seed, "parameter_count": parameter_count,
                 "parameter_bytes_float32": parameter_count * 4,

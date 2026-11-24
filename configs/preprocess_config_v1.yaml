@@ -1,0 +1,20 @@
+# Task 4 producer contract; no cross-participant fitted transforms.
+schema_version: 1
+atlas: AAL
+n_rois: 116
+roi_order: supplied_rois_aal_column_order
+source_config: configs/data_source_v1.yaml
+split_config: configs/split_spec_v1.yaml
+shift_rules: configs/shift_rules_v1.yaml
+connectivity:
+  correlation: Pearson
+  transform: Fisher_z
+  clip_epsilon: 1.0e-7
+  dtype: float32
+  diagonal: zero
+flat_roi_policy:
+  keep: fill_incident_edges_with_zero
+  exclude: drop_affected_subjects_in_declared_scope
+extra_motion_threshold: null
+cross_subject_transform: null
+default_release_status: NONFINAL

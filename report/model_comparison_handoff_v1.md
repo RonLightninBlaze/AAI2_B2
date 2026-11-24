@@ -8,10 +8,10 @@ Last updated: 24 November 2026. This is the entry point for continuing the alter
 | --- | --- | --- |
 | `ConnectivityCNN_v1` | Existing four-convolution CNN, training/resume/export pipeline, and two completed synthetic comparison runs | Train and evaluate on the accepted real connectivity release |
 | L2 logistic regression | Newly implemented fitting, validation selection, comparison runner, saved synthetic parameters/predictions, and nine tests | Fit afresh and compare with the CNN on the same real release |
-| BrainNetCNN | Proposed architecture and experiment specification below | Implement, test, train, and evaluate; no BrainNetCNN code, checkpoint, or measured result exists yet |
+| BrainNetCNN | `BrainNetCNN_small_v1` implemented with versioned checkpoint dispatch, tests and Task 5 orchestration; see [Task 5 handoff](task5_handoff_v1.md) | Real-release training and Task 6 evaluation remain dependent on Task 4 acceptance |
 | MLP / general graph neural network | Alternatives discussed only | Not implemented or included in the completed comparison |
 
-The work added the logistic baseline and reran the existing CNN. It did not create a replacement CNN architecture. The synthetic weights are useful for checking the workflow; real-data experiments must fit new models on the real training split.
+The earlier comparison added the logistic baseline and reran the existing CNN. The subsequent user request authorized the optional BrainNetCNN experiment for Task 5 on `experiment/brainnetcnn-task5`; the project's main setup remains `ConnectivityCNN_v1`. Synthetic weights check the workflow; real-data experiments must fit new models on the real training split.
 
 ## Implemented models and entry points
 
@@ -113,7 +113,7 @@ Report classification, calibration, error/shift detection, and risk-coverage thr
 
 ## Proposed BrainNetCNN experiment
 
-Status: specification only. Suggested versioned name: `BrainNetCNN_small_v1`. The following is a proposed small adaptation, not a reproduction of the published network or a replacement for the frozen v1 CNN.
+Status: implemented as an optional Task 5 experiment on `experiment/brainnetcnn-task5`, recorded in [decisions 18 and 21](decision_log_v1.md). Versioned name: `BrainNetCNN_small_v1`. The original proposal below is now implemented exactly; it is a small adaptation, not a reproduction of the published network. The main project setup remains the frozen v1 CNN. [Execution, tests and completion limits](task5_handoff_v1.md)
 
 Hypothesis: connections sharing a brain region may be a more useful neighbourhood than adjacent matrix indices. BrainNetCNN's edge-to-edge filter combines connections incident to either endpoint; edge-to-node summarizes each region's connections, and node-to-graph combines regional features into a participant representation. The original work describes these operations and their relation to connectome topology. [Kawahara et al., BrainNetCNN](https://www2.cs.sfu.ca/~hamarneh/ecopy/neuroimage2017.pdf)
 
@@ -133,12 +133,12 @@ Start with the existing CNN's AdamW, learning rate, weight decay, batch size, cr
 
 This design retains atlas-specific row/column weights. Consistent ROI ordering is still required; arbitrary permutation invariance should not be claimed. A later study applied an extension with connectome-specific regularization to 1,013 ABIDE functional connectomes, providing relevant motivation but using different preprocessing and evaluation from this project. [Brown et al., Connectome priors in deep neural networks to predict autism](https://www.cs.sfu.ca/~hamarneh/ecopy/isbi2018c.pdf)
 
-Implementation work still required:
+Implementation and remaining real-data work:
 
-1. Add a separate model module and versioned configuration. The current config, training, and checkpoint loaders explicitly enforce `ConnectivityCNN_v1` and its parameter count; changing a YAML name alone cannot run this experiment. Extend model construction/checkpoint dispatch deliberately while preserving existing checkpoint loading and strict v1 validation.
-2. Implement the E2E broadcast operation and test it against an explicit row/column weighted-sum calculation. Check forward shapes, finite logits, gradients, the expected parameter count, and dropout behaviour in evaluation mode.
-3. Verify save/load and resume, fixed class order, prediction schema, and train/validation isolation. Use a separate learnable synthetic fixture to check optimization; the label-independent review fixture cannot validate useful learning.
-4. Train on the same real release as the other models, then compare selected checkpoints with the existing evaluator. Update or add a comparison runner that records the actual model name and architecture; the current logistic runner labels its neural comparators `ConnectivityCNN_v1`.
-5. Evaluate any benefit using validation-selected settings and the declared final test analysis, including uncertainty and calibration. Record actual parameter count, training time, and memory use. Do not choose an architecture from the synthetic scores above.
+1. Implemented: [model module](../model/brainnetcnn.py), [versioned config](../configs/brainnetcnn_small_v1.yaml) and [explicit registry](../model/registry.py). Training and checkpoint loading dispatch by model name and verify each architecture's parameter count; old CNN checkpoint identities remain compatible.
+2. Implemented: E2E broadcast operation with explicit weighted-sum, shape, finite-logit, gradient, parameter-count and evaluation-mode tests in [tests/test_brainnetcnn.py](../tests/test_brainnetcnn.py).
+3. Implemented: save/load, exact epoch-boundary resume, class-order/export guards, held-out mutation isolation and learnable-fixture checks. [Task 5 runner](../experiments/task5_production.py) adds release checksums, validation-only tuning/freeze, multi-seed coverage and package verification.
+4. Pending real data: train on the accepted release. The logistic comparison runner now records actual neural model names, architectures and capacities, including BrainNetCNN, while retaining old CNN manifest compatibility. Final comparison remains a separate analysis after production freeze.
+5. Pending Task 6: evaluate benefit with the declared final-test, uncertainty and calibration analysis. Task 5 records parameter count, training time and process/CUDA peak memory. Synthetic scores do not select the real-data architecture or settings.
 
 A general GNN remains a separate possible experiment. Each participant would be one graph with ROIs as nodes, followed by a graph-level readout. Node features, positive/negative edge handling, and dense-versus-sparse connectivity need explicit design choices before implementation; ordinary GCN degree normalization cannot simply be assumed suitable for signed correlations. [Kipf and Welling, graph convolutional networks](https://arxiv.org/abs/1609.02907)
