@@ -139,7 +139,7 @@ def make_model(c_value: float) -> Pipeline:
 
 
 def cnn_probability(frame: pd.DataFrame) -> np.ndarray:
-    logits = frame[["logit_td", "logit_asd"]].to_numpy(dtype=np.float64)
+    logits = frame[["logit_td", "logit_asd"]].to_numpy(dtype=np.float64).copy()
     logits -= logits.max(axis=1, keepdims=True)
     exponentials = np.exp(logits)
     return exponentials[:, 1] / exponentials.sum(axis=1)
