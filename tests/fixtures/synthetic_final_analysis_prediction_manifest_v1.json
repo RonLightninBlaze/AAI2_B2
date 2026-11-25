@@ -1,0 +1,22 @@
+{
+  "scope": "synthetic_fixture_only_not_real_ABIDE_results",
+  "data_release": "synthetic_final_analysis_fixture_v1",
+  "model_config_id": "synthetic_cnn_v1",
+  "selection_splits": ["train", "validation"],
+  "git_commit": "synthetic",
+  "environment": {"synthetic": true},
+  "seeds": [
+    {
+      "seed": 3,
+      "checkpoint_id": "synthetic_cnn_seed03",
+      "prediction_file": "synthetic_predictions_v1.csv",
+      "checkpoint_sha256": "synthetic"
+    },
+    {
+      "seed": 17,
+      "checkpoint_id": "synthetic_cnn_seed17",
+      "prediction_file": "synthetic_predictions_v1.csv",
+      "checkpoint_sha256": "synthetic"
+    }
+  ]
+}
