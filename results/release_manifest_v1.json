@@ -1,0 +1,95 @@
+{
+  "release_id": "connectivity_release_v1",
+  "status": "candidate - becomes frozen after sign-off by Pairs A, B and C",
+  "created_utc": "2026-11-24 19:32:39 UTC",
+  "git_commit": null,
+  "software": {
+    "python": "3.13.18",
+    "numpy": "2.4.6",
+    "pandas": "2.2.3",
+    "nilearn": "0.13.1",
+    "scikit_learn": "1.6.1"
+  },
+  "source_config": {
+    "pipeline": "cpac",
+    "band_pass_filtering": true,
+    "global_signal_regression": false,
+    "derivatives": [
+      "rois_aal"
+    ],
+    "quality_checked": true
+  },
+  "preprocess_config_sha256": "6918276c5f6f1de48f9c1f38725ba22a966a31a95209f5a1768e3018cf6689eb",
+  "builder_inputs_sha256": {
+    "audit": "af5578bd6d5313e42860cd41ed799fdccfdccb65e5272eac255d2eb8f27d37a9",
+    "split_spec": "2a7b8044c985d0a4da97af0467ab3d5635ef2174832380025cdd2b83c36b1e4b",
+    "shift_rules": "5fdb92dbb134e7cec120a86c73f51e06744934e22c3e9fbbcd4e2da939722962"
+  },
+  "schema": {
+    "X": "float32 [N,1,116,116], symmetric, zero diagonal, Fisher z",
+    "y": "int64 [N], 0=TD, 1=ASD",
+    "subject_id": "str [N], same order as manifest rows",
+    "manifest_columns": [
+      "subject_id",
+      "site_id",
+      "age",
+      "diagnosis",
+      "split"
+    ],
+    "splits": [
+      "train",
+      "validation",
+      "calibration",
+      "id_test",
+      "shift_test"
+    ]
+  },
+  "exclude_scope": "all",
+  "n_participants": {
+    "keep": 752,
+    "exclude": 725
+  },
+  "files": {
+    "release_info_v1.json": {
+      "sha256": "2f8e6311e1aad3ded8bf898886d54933e3ca818e99856cc6a47726bb41bb6c45",
+      "bytes": 3048
+    },
+    "roi_qc_v1.csv": {
+      "sha256": "1794838f8e5d00d07f57b6a2221350a874ff49112193b3212774dd4a602d8713",
+      "bytes": 22299
+    },
+    "keep/connectivity.npz": {
+      "sha256": "eb6bb67d8755596cc9e710d68ba49c742a0a54bc189e4c3653de8465a5ec5cf5",
+      "bytes": 31241311
+    },
+    "keep/split_manifest_v1.csv": {
+      "sha256": "264e7b1ed268488dd8f0c82621360e18b6a315b349a08d7e653efa62c19cdb75",
+      "bytes": 22139
+    },
+    "keep/exclusions_v1.csv": {
+      "sha256": "fedf393e2942e8962cef1ea17145dea6a7189d3633df7208d92f48e6e801fdd2",
+      "bytes": 3003
+    },
+    "keep/train.yaml": {
+      "sha256": "7237c8f14aeeb8df581fd097cf8ee6701b12cee86802ec2ac1679f182ab16bfb",
+      "bytes": 301
+    },
+    "exclude/connectivity.npz": {
+      "sha256": "e725cb50d504975203993af7c1836eeb0d9499977bf8cd9db7290a967e42b86d",
+      "bytes": 30156247
+    },
+    "exclude/split_manifest_v1.csv": {
+      "sha256": "056c17b37b2eba2134e0b95bd0e3b5e52f9e28da2f14c6f2a8a9784b31ee9f40",
+      "bytes": 21390
+    },
+    "exclude/exclusions_v1.csv": {
+      "sha256": "b8d228754ac6eacd233758165970be9334a97302ed61c8aa43f916f18da618c3",
+      "bytes": 3408
+    },
+    "exclude/train.yaml": {
+      "sha256": "9e621c3d05ca321ae7440d6089220895c36b347a6dff833c51c124da39db9c81",
+      "bytes": 313
+    }
+  },
+  "checks_passed": "40/40"
+}

@@ -1,0 +1,31 @@
+# Task 4 - preprocessing configuration (version 1), written down in one place.
+# This file DOCUMENTS what src/preprocessing.py does. The code keeps its own constants;
+# tests/test_data_release.py fails if this file and the code ever disagree.
+# Any change -> preprocess_config_v2.yaml + a new release folder + a decision-log row.
+version: 1
+inputs:
+  audit_table: data/processed/audit_table_v1.csv      # from Task 1 - copied, never re-generated
+  data_source: configs/data_source_v1.yaml
+  split_spec: configs/split_spec_v1.yaml
+  shift_rules: configs/shift_rules_v1.yaml
+atlas:
+  name: AAL
+  n_rois: 116
+  roi_order: original column order of the PCP rois_aal file
+connectivity:
+  measure: pearson_correlation          # one 116 x 116 matrix per participant
+  fisher_z: true                        # arctanh
+  clip_epsilon: 1.0e-7                  # r clipped to [-(1-eps), 1-eps] before arctanh
+  diagonal: 0
+  dtype: float32
+  layout: "[N, 1, 116, 116]"
+  cross_participant_fitting: none       # no scaler, no PCA, no feature selection
+silent_rois:                            # ROIs whose time series is constant
+  detection: every time point equals the first one
+  keep_release: rows and columns of the silent ROI filled with 0
+  exclude_release: participant removed (reason FLAT_ROI)
+  exclude_scope: all                    # 'all' or 'train' - must match the --exclude-scope used; group decision
+motion_threshold: none                  # only the PCP quality_checked flag is used
+min_timepoints: none                    # no time-length rule was approved
+labels: {0: TD, 1: ASD}
+output_dir: data/processed/connectivity_release_v1
