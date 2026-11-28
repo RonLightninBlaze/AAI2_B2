@@ -74,3 +74,6 @@ def test_nyu_task5_task6_colab_notebook_is_valid_and_guarded():
     assert "--acceptance-record" in combined
     assert "scripts.run_final_analysis" in combined
     assert "--release-manifest" in combined
+    assert "getpass" in combined and "GIT_ASKPASS" in combined
+    assert "ABIDE_DATA_DIR = Path(\"/content/drive/MyDrive/abide_data\")" not in combined
+    assert "DRIVE_BASE.mkdir(parents=True, exist_ok=True)" in combined
