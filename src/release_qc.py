@@ -2,8 +2,20 @@
 
 Run from the project root after `python -m src.preprocessing`:
 
-    python -m src.release_qc report      # writes report/data_qc_report_v1.md and results/release_manifest_v1.json
-    python -m src.release_qc verify      # re-checks every file hash against results/release_manifest_v1.json
+    python -m src.release_qc report      # checks the release; writes a NEW candidate folder under results/qc_candidates/
+    python -m src.release_qc verify      # checks the release against the reference manifest
+
+`report` never edits the reference files in place:
+  * every run writes its manifest and report into a fresh folder results/qc_candidates/<release>_<UTC time>/;
+  * if any check fails, nothing else happens (exit code 1);
+  * if all checks pass and no reference exists yet, the candidate is published as the reference
+    (results/release_manifest_v1.json and report/data_qc_report_v1.md);
+  * if a reference already exists, it is left untouched (exit code 2) unless --replace-reference is given.
+    Replacing keeps the hand-written sections 10-11, empties the sign-off table (a changed release must be
+    signed again) and archives the old reference files inside the candidate folder.
+
+`verify` passes only if the manifest lists exactly the ten expected release files, records that all checks
+passed, the release folder holds exactly those files, and every SHA-256 hash matches.
 
 This script only READS the release. It never changes matrices, manifests or splits.
 Every number in the report is computed from the actual release files and the Task 1 audit table.
@@ -15,7 +27,9 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import os
 import platform
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -30,6 +44,9 @@ SPLITS = ("train", "validation", "calibration", "id_test", "shift_test")
 LABELS = {0: "TD", 1: "ASD"}
 RELEASE_FILES = ("connectivity.npz", "split_manifest_v1.csv", "exclusions_v1.csv", "train.yaml")
 TOP_FILES = ("release_info_v1.json", "roi_qc_v1.csv")
+EXPECTED_FILES = frozenset(TOP_FILES) | frozenset(f"{v}/{f}" for v in VARIANTS for f in RELEASE_FILES)  # exactly 10
+HAND_START, HAND_END = "## 10. Limitations", "## 12. Sign-off"
+EXIT_OK, EXIT_CHECKS_FAILED, EXIT_REFERENCE_KEPT = 0, 1, 2
 
 
 # --------------------------------------------------------------------------- helpers
@@ -309,17 +326,123 @@ def write_report(release: Path, root: Path, audit: pd.DataFrame, checks, manifes
     out.write_text("\n".join(L), encoding="utf-8")
 
 
+def checks_all_passed(record) -> bool:
+    """True only for a recorded result like '40/40' (at least one check, none failed)."""
+    try:
+        passed, total = (int(x) for x in str(record).split("/"))
+    except (TypeError, ValueError):
+        return False
+    return total > 0 and passed == total
+
+
+def release_inventory(release: Path) -> set[str]:
+    return {p.relative_to(release).as_posix() for p in release.rglob("*") if p.is_file()}
+
+
 def verify(release: Path, manifest_path: Path) -> int:
     if not manifest_path.exists():
         print(f"{manifest_path} not found - run `python -m src.release_qc report` first.")
         return 1
-    man = json.loads(manifest_path.read_text())
-    bad = [k for k, v in man["files"].items() if not (release / k).exists() or sha256(release / k) != v["sha256"]]
-    if bad:
-        print("HASH MISMATCH - do not use this release:", *bad, sep="\n  ")
+    try:
+        man = json.loads(manifest_path.read_text())
+        files = man["files"]
+        assert isinstance(files, dict)
+    except Exception as e:  # malformed manifest
+        print(f"INVALID MANIFEST {manifest_path}: {e!r} - do not use this release.")
         return 1
-    print(f"All {len(man['files'])} files match {manifest_path} ({man['release_id']}).")
+    problems = []
+    if set(files) != EXPECTED_FILES:
+        missing, extra = sorted(EXPECTED_FILES - set(files)), sorted(set(files) - EXPECTED_FILES)
+        problems.append(f"manifest must list exactly the {len(EXPECTED_FILES)} release files "
+                        f"(missing: {missing or 'none'}; unexpected: {extra or 'none'})")
+    if not checks_all_passed(man.get("checks_passed")):
+        problems.append(f"manifest records failed or missing checks (checks_passed = {man.get('checks_passed')!r})")
+    if not release.is_dir():
+        problems.append(f"release folder not found: {release}")
+    else:
+        present = release_inventory(release)
+        if present != EXPECTED_FILES:
+            problems.append(f"release folder must hold exactly the expected files "
+                            f"(missing: {sorted(EXPECTED_FILES - present) or 'none'}; "
+                            f"unexpected: {sorted(present - EXPECTED_FILES) or 'none'})")
+        else:
+            bad = [k for k in sorted(EXPECTED_FILES) if k in files and sha256(release / k) != files[k].get("sha256")]
+            if bad:
+                problems.append("HASH MISMATCH: " + ", ".join(bad))
+    if problems:
+        print("VERIFY FAILED - do not use this release:", *problems, sep="\n  ")
+        return 1
+    print(f"All {len(files)} files match {manifest_path} ({man['release_id']}, checks {man['checks_passed']}).")
     return 0
+
+
+def _hand_written(report_text: str) -> str | None:
+    """Sections 10-11 (written by people) of an existing report, or None if not found."""
+    if HAND_START in report_text and HAND_END in report_text:
+        a, b = report_text.index(HAND_START), report_text.index(HAND_END)
+        if a < b:
+            return report_text[a:b]
+    return None
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def report(release: Path, audit_path: Path, manifest_ref: Path, report_ref: Path, candidates: Path,
+           replace_reference: bool = False) -> int:
+    audit = pd.read_csv(audit_path, dtype={"subject_id": str, "site_id": str, "exclusion_reason": str})
+    audit["eligible_base"] = audit["eligible_base"].astype(str).str.lower().eq("true")
+    checks = run_checks(release, audit)
+    manifest = build_manifest(release, ROOT, release.name)
+    n_ok = sum(ok for _, ok, _ in checks)
+    manifest["checks_passed"] = f"{n_ok}/{len(checks)}"
+    failed = [c for c, ok, _ in checks if not ok]
+
+    # 1. candidate outputs always go to a fresh folder (never an existing one)
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    cand = candidates / f"{release.name}_{stamp}"
+    cand.mkdir(parents=True, exist_ok=False)
+    cand_manifest, cand_report = cand / manifest_ref.name, cand / report_ref.name
+    cand_manifest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    write_report(release, ROOT, audit, checks, manifest, cand_report)
+    print(f"{n_ok}/{len(checks)} checks passed. Candidate written to {cand}")
+
+    # 2. failed checks: never touch the reference
+    if failed:
+        for c in failed:
+            print("  FAIL:", c)
+        print(f"Reference NOT changed ({manifest_ref}, {report_ref}).")
+        return EXIT_CHECKS_FAILED
+
+    # 3. an existing reference is kept unless replacing was asked for explicitly
+    existing = [p for p in (manifest_ref, report_ref) if p.exists()]
+    if existing and not replace_reference:
+        print("A reference already exists and was NOT overwritten: " + ", ".join(map(str, existing)))
+        print("Compare with the candidate; to publish it, rerun with --replace-reference.")
+        return EXIT_REFERENCE_KEPT
+
+    # 4. publish (all checks passed)
+    text = cand_report.read_text(encoding="utf-8")
+    if report_ref.exists():
+        hand = _hand_written(report_ref.read_text(encoding="utf-8"))
+        if hand is not None:
+            new_hand = _hand_written(text)
+            text = text.replace(new_hand, hand)
+            print("Kept hand-written sections 10-11 from the old report; the sign-off table is empty again.")
+    if existing:
+        prev = cand / "previous_reference"
+        prev.mkdir()
+        for p in existing:
+            shutil.copy2(p, prev / p.name)
+        print(f"Old reference archived in {prev}")
+    _write_atomic(manifest_ref, cand_manifest.read_text(encoding="utf-8"))
+    _write_atomic(report_ref, text)
+    print(f"Published reference: {manifest_ref} and {report_ref}")
+    return EXIT_OK
 
 
 def main(argv=None) -> int:
@@ -327,24 +450,18 @@ def main(argv=None) -> int:
     ap.add_argument("action", choices=("report", "verify"))
     ap.add_argument("--release", type=Path, default=Path("data/processed/connectivity_release_v1"))
     ap.add_argument("--audit", type=Path, default=Path("data/processed/audit_table_v1.csv"))
-    ap.add_argument("--manifest", type=Path, default=Path("results/release_manifest_v1.json"))
-    ap.add_argument("--report", type=Path, default=Path("report/data_qc_report_v1.md"))
+    ap.add_argument("--manifest", type=Path, default=Path("results/release_manifest_v1.json"),
+                    help="reference manifest (read by verify; published by report only after all checks pass)")
+    ap.add_argument("--report", type=Path, default=Path("report/data_qc_report_v1.md"),
+                    help="reference QC report (published by report only after all checks pass)")
+    ap.add_argument("--candidates", type=Path, default=Path("results/qc_candidates"),
+                    help="parent folder for the fresh candidate folder of each report run")
+    ap.add_argument("--replace-reference", action="store_true",
+                    help="publish over an existing reference (only if all checks pass)")
     a = ap.parse_args(argv)
     if a.action == "verify":
         return verify(a.release, a.manifest)
-    audit = pd.read_csv(a.audit, dtype={"subject_id": str, "site_id": str, "exclusion_reason": str})
-    audit["eligible_base"] = audit["eligible_base"].astype(str).str.lower().eq("true")
-    checks = run_checks(a.release, audit)
-    manifest = build_manifest(a.release, ROOT, a.release.name)
-    manifest["checks_passed"] = f"{sum(ok for _, ok, _ in checks)}/{len(checks)}"
-    a.manifest.parent.mkdir(parents=True, exist_ok=True)
-    a.manifest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    write_report(a.release, ROOT, audit, checks, manifest, a.report)
-    failed = [c for c, ok, _ in checks if not ok]
-    print(f"{len(checks) - len(failed)}/{len(checks)} checks passed. Wrote {a.report} and {a.manifest}.")
-    for c in failed:
-        print("  FAIL:", c)
-    return 1 if failed else 0
+    return report(a.release, a.audit, a.manifest, a.report, a.candidates, a.replace_reference)
 
 
 if __name__ == "__main__":
