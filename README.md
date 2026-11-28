@@ -11,6 +11,8 @@ AAI2_B2 studies how confidently a classifier trained on resting-state functional
 | Model training and export | `model/` contains the CNN, training, checkpointing, and raw-logit export. The production runs will use the frozen dataset release. [Model setup](README_TASK2.md) · [Data and checkpoint contracts](report/model_handoff_v1.md) |
 | Evaluation and analysis | `evaluation/` contains classification, calibration, error and shift detection, and participant-level uncertainty estimates. `analysis/` wraps them into the final runner, which will use the production predictions when Task 4/5 inputs arrive. [Evaluation guide](report/evaluation_handoff_v1.md) · [Metric specification](report/metric_spec_v1.md) · [Final analysis integration](docs/final_analysis_integration_v1.md) |
 
+The accepted release uses the A1 age shift. A separate exploratory NYU held-out-site extension, including its rebuild and retraining steps, is documented in [NYU site-shift procedure](docs/site_shift_nyu_v1.md).
+
 `configs/` holds versioned settings, `experiments/` holds runnable experiment configurations, and `tests/` covers the audit, model, and evaluation. `report/` holds decisions and handoffs.
 
 The [model comparison handoff](report/model_comparison_handoff_v1.md) records the implemented CNN and L2 logistic-regression baseline, their completed synthetic comparison, commands for comparing them on the future real-data release, and a proposed BrainNetCNN experiment. BrainNetCNN is specified for later implementation; real-data model comparisons are still pending.

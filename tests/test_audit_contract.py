@@ -50,6 +50,31 @@ def test_first_passing_age_candidate_is_accepted_and_later_ones_not_tried():
     assert site_rank is None
 
 
+def test_site_only_mode_selects_configured_nyu_even_when_age_candidate_passes(tmp_path):
+    site_rules = yaml.safe_load((ROOT / "configs" / "shift_rules_site_nyu_v1.yaml").read_text())
+    rows = []
+    for label in (0, 1):
+        rows.extend({"age": 8.0, "diagnosis": label, "site_id": "NYU", "eligible_base": True}
+                    for _ in range(30))
+        rows.extend({"age": 15.0, "diagnosis": label, "site_id": "NYU", "eligible_base": True}
+                    for _ in range(40))
+        rows.extend({"age": 8.0, "diagnosis": label, "site_id": "OTHER", "eligible_base": True}
+                    for _ in range(10))
+        rows.extend({"age": 15.0, "diagnosis": label, "site_id": "OTHER", "eligible_base": True}
+                    for _ in range(60))
+
+    age_df, site_rank, selected = A.decide_shift(pd.DataFrame(rows), site_rules)
+
+    assert age_df.iloc[0]["candidate"] == "A1" and age_df.iloc[0]["passes_gate"]
+    assert set(site_rank["site_id"]) == {"NYU", "OTHER"}
+    assert selected["type"] == "site" and selected["site_id"] == "NYU"
+    split_path = tmp_path / "split_spec_site_nyu_v1.yaml"
+    A.write_split_spec(split_path, CFG, site_rules, selected)
+    generated = yaml.safe_load(split_path.read_text())
+    assert generated["shift"]["site_id"] == "NYU"
+    assert generated["shift"]["rule"] == "SITE_ID == 'NYU'"
+
+
 def test_site_fallback_when_no_age_candidate_passes():
     rng = np.random.default_rng(1)
     n = 600  # nobody younger than 15 -> every age candidate fails

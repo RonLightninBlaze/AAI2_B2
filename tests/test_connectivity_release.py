@@ -85,3 +85,51 @@ def test_paired_releases_preserve_ids_and_split_assignments(tmp_path, scope):
 
     with pytest.raises(FileExistsError):
         build_releases(audit_path, tmp_path, split_spec, shift_rules, release, scope)
+
+
+def test_site_shift_release_holds_out_nyu_across_all_ages(tmp_path):
+    spec = yaml.safe_load((ROOT / "configs/split_spec_v1.yaml").read_text())
+    spec["shift"] = {
+        "type": "site",
+        "rule": "SITE_ID == 'NYU'",
+        "id_rule": "SITE_ID != 'NYU'",
+        "site_id": "NYU",
+    }
+    split_spec = tmp_path / "split_spec_site_nyu_v1.yaml"
+    split_spec.write_text(yaml.safe_dump(spec, sort_keys=False))
+    shift_rules = ROOT / "configs/shift_rules_site_nyu_v1.yaml"
+
+    rows = []
+    for label in (0, 1):
+        for index in range(20):
+            subject_id = f"ID{label}{index:03d}"
+            rows.append({
+                "subject_id": subject_id, "site_id": "OTHER", "age": 58.0 if index == 0 else 15.0,
+                "diagnosis": label, "eligible_base": True, "cohort_role": "id_pool",
+                "roi_path": f"{subject_id}.1D", "exclusion_reason": "",
+            })
+        for index in range(10):
+            subject_id = f"NYU{label}{index:03d}"
+            rows.append({
+                "subject_id": subject_id, "site_id": "NYU", "age": 7.0 if index == 0 else 32.0,
+                "diagnosis": label, "eligible_base": True, "cohort_role": "shift_test",
+                "roi_path": f"{subject_id}.1D", "exclusion_reason": "",
+            })
+
+    rng = np.random.default_rng(23)
+    for row in rows:
+        np.savetxt(tmp_path / row["roi_path"], rng.normal(size=(8, 116)))
+    audit_path = tmp_path / "audit_site_nyu.csv"
+    pd.DataFrame(rows).to_csv(audit_path, index=False)
+    release = tmp_path / "release_site_nyu"
+
+    build_releases(audit_path, tmp_path, split_spec, shift_rules, release, "all")
+
+    manifest = pd.read_csv(release / "keep/split_manifest_v1.csv", dtype={"subject_id": str})
+    assert len(manifest) == len(rows)
+    assert set(manifest.loc[manifest["split"] == "shift_test", "site_id"]) == {"NYU"}
+    assert set(manifest.loc[manifest["split"] != "shift_test", "site_id"]) == {"OTHER"}
+    assert manifest["age"].max() == 58.0  # site split does not impose the old age window
+    info = yaml.safe_load((release / "release_info_v1.json").read_text())
+    assert info["shift"]["type"] == "site"
+    assert info["shift"]["site_id"] == "NYU"

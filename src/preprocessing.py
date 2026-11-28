@@ -48,18 +48,28 @@ def connectivity(timeseries):
 def assign_splits(audit, spec, rules):
     """Freeze one diagnosis-stratified assignment before filtering silent ROIs."""
     shift = spec["shift"]
-    candidate = next(
-        (rule for rule in rules["age_shift"]["candidates"] if rule["name"] == shift.get("candidate")),
-        None,
-    )
-    if shift["type"] != "age" or candidate is None:
-        raise ValueError("Expected an age-shift candidate from the Task 1 split specification")
-    expected_rules = (
-        f"AGE_AT_SCAN < {candidate['shift_max_age_exclusive']}",
-        f"{candidate['id_min_age']} <= AGE_AT_SCAN <= {candidate['id_max_age']}",
-    )
-    if (shift["rule"], shift["id_rule"]) != expected_rules:
-        raise ValueError("The shift specification disagrees with the age candidate rules")
+    if shift["type"] == "age":
+        candidate = next(
+            (rule for rule in rules["age_shift"]["candidates"] if rule["name"] == shift.get("candidate")),
+            None,
+        )
+        if candidate is None:
+            raise ValueError("Expected an age-shift candidate from the split specification")
+        expected_rules = (
+            f"AGE_AT_SCAN < {candidate['shift_max_age_exclusive']}",
+            f"{candidate['id_min_age']} <= AGE_AT_SCAN <= {candidate['id_max_age']}",
+        )
+        if (shift["rule"], shift["id_rule"]) != expected_rules:
+            raise ValueError("The shift specification disagrees with the age candidate rules")
+        selected = {"type": "age", **candidate}
+    elif shift["type"] == "site":
+        site_id = str(shift.get("site_id", "")).strip()
+        expected_rules = (f"SITE_ID == '{site_id}'", f"SITE_ID != '{site_id}'")
+        if not site_id or (shift["rule"], shift["id_rule"]) != expected_rules:
+            raise ValueError("The site-shift specification must identify one site with matching rules")
+        selected = {"type": "site", "site_id": site_id}
+    else:
+        raise ValueError(f"Unsupported shift type: {shift['type']}")
     if spec["labels"]["project_labels"] != LABELS:
         raise ValueError("Expected the project diagnosis mapping 0=TD, 1=ASD")
 
@@ -85,10 +95,12 @@ def assign_splits(audit, spec, rules):
         raise ValueError("Eligible participants need unique, nonempty subject IDs")
     if eligible["site_id"].str.strip().eq("").any():
         raise ValueError("Eligible participants need a site ID")
+    if selected["type"] == "site" and not eligible["site_id"].eq(selected["site_id"]).any():
+        raise ValueError(f"The held-out site {selected['site_id']!r} has no eligible participants")
 
-    roles = assign_roles(eligible, {"type": "age", **candidate})
+    roles = assign_roles(eligible, selected)
     if not roles.eq(eligible["cohort_role"]).all():
-        raise ValueError("The audit's cohort roles disagree with the selected age-shift design")
+        raise ValueError("The audit's cohort roles disagree with the selected shift design")
     cohort = eligible.loc[roles.isin(["id_pool", "shift_test"])].sort_values("subject_id")
     cohort["split"] = "shift_test"
     rng = np.random.default_rng(split_spec["seed"])
@@ -161,7 +173,7 @@ def build_releases(audit_path, raw_dir, split_spec_path, shift_rules_path, outpu
     split_spec = yaml.safe_load(inputs["split_spec"])
     cohort = assign_splits(audit, split_spec, yaml.safe_load(inputs["shift_rules"]))
     if cohort.empty:
-        raise ValueError("The audit contains no eligible participants within the age design")
+        raise ValueError("The audit contains no eligible participants within the selected shift design")
 
     raw_dir = raw_dir.resolve()
     matrices = np.empty((len(cohort), 1, N_ROIS, N_ROIS), dtype=np.float32)
@@ -184,9 +196,10 @@ def build_releases(audit_path, raw_dir, split_spec_path, shift_rules_path, outpu
     qc["excluded_in_exclude_release"] = drop
     exclusions = audit.loc[~audit["eligible_base"], ["subject_id", "exclusion_reason"]]
     outside_design = audit["eligible_base"] & audit["cohort_role"].eq("outside_design")
+    outside_reason = "OUTSIDE_AGE_DESIGN" if split_spec["shift"]["type"] == "age" else "OUTSIDE_SITE_DESIGN"
     exclusions = pd.concat([
         exclusions,
-        audit.loc[outside_design, ["subject_id"]].assign(exclusion_reason="OUTSIDE_AGE_DESIGN"),
+        audit.loc[outside_design, ["subject_id"]].assign(exclusion_reason=outside_reason),
     ], ignore_index=True)
     silent_exclusions = cohort.loc[drop, ["subject_id"]].assign(exclusion_reason="FLAT_ROI")
 

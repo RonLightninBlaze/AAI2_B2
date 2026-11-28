@@ -1,0 +1,31 @@
+# Separate, exploratory Task 4 design. The accepted age-shift rules in
+# shift_rules_v1.yaml remain unchanged.
+version: 1
+
+shift_selection:
+  mode: site_only
+  site_id: NYU
+
+age_shift:
+  # Retained to report the first feasible age candidate for context. The
+  # site_only selection mode does not use it to assign the split.
+  candidates:
+    - {name: A1, shift_max_age_exclusive: 12, id_min_age: 12, id_max_age: 25}
+    - {name: A2, shift_max_age_exclusive: 13, id_min_age: 13, id_max_age: 25}
+    - {name: A3, shift_max_age_exclusive: 14, id_min_age: 14, id_max_age: 25}
+  gate:
+    shift_min_per_class: 25
+    shift_warn_below_per_class: 30
+    id_min_per_class: 100
+    shift_min_sites_per_class: 2
+    min_overlapping_sites: 1
+
+site_shift_fallback:
+  min_per_class: 20
+  preferred_min_per_class: 25
+  ranking: [preferred, total_n_desc, min_class_desc, imbalance_asc, site_id_asc]
+
+id_split:
+  fractions: {train: 0.60, validation: 0.15, calibration: 0.10, id_test: 0.15}
+  stratify_by: diagnosis
+  seed: 20261031
