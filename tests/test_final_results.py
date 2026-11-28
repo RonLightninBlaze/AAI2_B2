@@ -61,10 +61,21 @@ def test_final_outputs_are_complete_and_scope_labelled(tmp_path):
     assert len(list((out_dir / "figure_data_v1").glob("*.csv"))) >= 5
 
     metrics = pd.read_csv(out_dir / "metrics_per_seed_v1.csv")
+    metric_summary = pd.read_csv(out_dir / "metrics_summary.csv")
     temps = pd.read_csv(out_dir / "temperature_fits_v1.csv")
     invariants = pd.read_csv(out_dir / "temperature_invariance_v1.csv")
     shift = pd.read_csv(out_dir / "ood_subgroup_v1.csv")
+    calibrated = metrics.loc[
+        metrics["analysis"].eq("calibration") & metrics["stage"].eq("calibrated")
+    ]
+    calibrated_summary = metric_summary.loc[
+        metric_summary["analysis"].eq("calibration")
+        & metric_summary["stage"].eq("calibrated")
+    ]
     assert set(metrics["stage"]) == {"decision", "uncalibrated", "calibrated"}
+    assert set(calibrated["metric"]) == {"nll", "brier_binary", "ece"}
+    assert calibrated["value"].notna().all()
+    assert calibrated_summary["n_defined_seeds"].eq(2).all()
     assert temps["fit_split"].eq("calibration").all()
     assert (temps["temperature"] > 0).all()
     defined = invariants.loc[invariants["invariant"].notna()]

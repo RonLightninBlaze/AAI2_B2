@@ -37,6 +37,7 @@ def _append_metric_rows(
     stage: str,
     positive_column: str | None = None,
     reason_column: str = "undefined_reason",
+    metric_columns: dict[str, str] | None = None,
 ) -> None:
     for record in frame.to_dict("records"):
         seed = int(record["seed"])
@@ -51,7 +52,7 @@ def _append_metric_rows(
         temperature = finite(record.get("temperature"))
         n_value = _first_present(record, ("n", "n_total"), np.nan)
         for metric in metrics:
-            value = finite(record.get(metric))
+            value = finite(record.get((metric_columns or {}).get(metric, metric)))
             rows.append({
                 "run_id": run_id(seed, checkpoint),
                 "seed": seed,
@@ -95,6 +96,11 @@ def build_metrics_per_seed(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
     _append_metric_rows(
         rows, tables["temperature"], analysis="calibration", metrics=CALIBRATED_METRICS,
         stage="calibrated", reason_column="fit_warning",
+        metric_columns={
+            "nll": "nll_after",
+            "brier_binary": "brier_binary_after",
+            "ece": "ece_after",
+        },
     )
     frame = pd.DataFrame.from_records(rows)
     if frame.empty:
