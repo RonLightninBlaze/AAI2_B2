@@ -1,6 +1,8 @@
 {
   "scope": "synthetic_fixture_only_not_real_ABIDE_results",
   "data_release": "synthetic_final_analysis_fixture_v1",
+  "data_release_sha256": "42604601e2f54c4c0d97fc72c1aa49afdfada98a25d6c18b67e448405ccbcc5f",
+  "split_manifest_sha256": "9c2bd33a2b913ba5462c52cd1f59b70920e8add0af0ecc69ea49d54e77f0adc5",
   "model_config_id": "synthetic_cnn_v1",
   "selection_splits": ["train", "validation"],
   "git_commit": "synthetic",
@@ -9,13 +11,15 @@
     {
       "seed": 3,
       "checkpoint_id": "synthetic_cnn_seed03",
-      "prediction_file": "synthetic_predictions_v1.csv",
+      "prediction_file": "synthetic_final_analysis_predictions_v1.csv",
+      "prediction_sha256": "d8eae0dc73b46e91750ab17f894d8689b9f680b478aa740399d5a697bf117500",
       "checkpoint_sha256": "synthetic"
     },
     {
       "seed": 17,
       "checkpoint_id": "synthetic_cnn_seed17",
-      "prediction_file": "synthetic_predictions_v1.csv",
+      "prediction_file": "synthetic_final_analysis_predictions_v1.csv",
+      "prediction_sha256": "d8eae0dc73b46e91750ab17f894d8689b9f680b478aa740399d5a697bf117500",
       "checkpoint_sha256": "synthetic"
     }
   ]

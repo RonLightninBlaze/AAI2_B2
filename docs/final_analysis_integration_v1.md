@@ -25,7 +25,7 @@ The CLI is:
 python -m scripts.run_final_analysis
 ```
 
-Inputs are explicit: `--manifest` is the frozen split manifest, `--run-manifest` is the prediction/checkpoint manifest, and `--config` defaults to `configs/evaluation_v1.yaml`. Outputs default to `results/`, `report/`, and `experiments/evaluation_run_manifest_v1.json`.
+Inputs are explicit: `--manifest` is the frozen split manifest, `--release-manifest` is the accepted Task 4 per-release `release_manifest_v1.json`, `--run-manifest` is the prediction/checkpoint manifest, and `--config` defaults to `configs/evaluation_v1.yaml`. The Task 5 release hash must match the supplied Task 4 manifest, and both manifests must record the same split-manifest hash. When using `--predictions`, supply one hashed file per seed in run-manifest order. Outputs default to `results/`, `report/`, and `experiments/evaluation_run_manifest_v1.json`.
 
 ## Integrity rules
 
@@ -36,14 +36,14 @@ The runner rejects unusable inputs instead of silently repairing them:
 - split or label disagreement after joining on `subject_id`;
 - prediction participants missing from the manifest;
 - incomplete participant coverage for any seed/checkpoint;
-- split-manifest or prediction-file hash mismatch when hashes are supplied;
+- missing/mismatched Task 4 release-manifest, split-manifest, or prediction-file hashes;
+- a production run without explicit `production` scope and an accepted ABIDE release with Pair A/B/C sign-off;
 - fewer independent seeds than `--min-seeds` (default 3).
 
 Missing metadata that cannot disprove the protocol is retained as a protocol flag rather than hidden:
 
 - missing Task 5 checkpoint-selection splits;
 - selection on calibration, `id_test`, or `shift_test`;
-- missing Task 4 data-release hash;
 - missing Task 5 model-config identifier;
 - missing Task 5 checkpoint hashes.
 
@@ -63,7 +63,7 @@ The code is ready, but real results are blocked by upstream artifacts. These are
 
 | Source | Missing input | Why it is needed |
 | --- | --- | --- |
-| Pair A / Task 4 | Accepted `shift_design`, frozen split manifest, cohort metadata, data-release ID and SHA-256, QC report. | Provenance join, hash verification, and confirmation that the shifted population was fixed before model performance was inspected. |
+| Pair A / Task 4 | Accepted per-release `release_manifest_v1.json`, frozen split manifest, cohort metadata, QC report. | Provenance join, accepted-release and hash verification, and confirmation that the shifted population was fixed before model performance was inspected. |
 | Pair C / Task 5 | Final per-seed prediction CSVs with `subject_id`, `split`, `y_true`, `logit_td`, `logit_asd`, `seed`, `checkpoint_id`. | Metric computation one seed/checkpoint at a time. |
 | Pair C / Task 5 | Prediction/checkpoint manifest with scope, release and model IDs, selection splits, checkpoint hashes, and checkpoint mapping. | Run validation, protocol flags, and reproducibility. |
 | Pair C / Task 5 | Training logs or equivalent confirmation that calibration/test metrics were not used for hyperparameter selection. | Required to avoid a protocol deviation. |
@@ -85,6 +85,7 @@ Task 3 is already available: `evaluation/`, `configs/evaluation_v1.yaml`, `repor
    ```bash
    python -m scripts.run_final_analysis \
      --manifest <task4_frozen_split_manifest.csv> \
+     --release-manifest <task4_release_manifest_v1.json> \
      --run-manifest <task5_prediction_manifest.json> \
      --config configs/evaluation_v1.yaml \
      --out-dir results \

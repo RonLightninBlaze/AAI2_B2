@@ -14,6 +14,7 @@ from analysis.provenance import (
     load_config,
     read_predictions,
     read_split_manifest,
+    read_task4_release_manifest,
     read_task5_run_manifest,
     reconcile_inputs,
 )
@@ -39,6 +40,7 @@ from evaluation.temperature import (
 def run(args: argparse.Namespace) -> dict[str, Any]:
     config_path = Path(args.config).resolve()
     manifest_path = Path(args.manifest).resolve()
+    release_manifest_path = Path(args.release_manifest).resolve()
     prediction_manifest_path = Path(args.run_manifest).resolve()
     out_dir = Path(args.out_dir).resolve()
     report_dir = Path(args.report_dir).resolve()
@@ -75,13 +77,18 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 
     config_hash = sha256_file(config_path)
     manifest_hash = sha256_file(manifest_path)
+    release_manifest_hash = sha256_file(release_manifest_path)
     prediction_manifest_hash = sha256_file(prediction_manifest_path)
     prediction_manifest, entries = read_task5_run_manifest(prediction_manifest_path)
     manifest = read_split_manifest(manifest_path)
+    release_manifest = read_task4_release_manifest(release_manifest_path)
     predictions = read_predictions(entries, args.predictions)
     reconciliation = reconcile_inputs(
         predictions, manifest, prediction_manifest, entries,
         manifest_path=manifest_path, manifest_hash=manifest_hash,
+        release_manifest_path=release_manifest_path,
+        release_manifest_hash=release_manifest_hash,
+        release_manifest=release_manifest,
         min_seeds=int(args.min_seeds),
     )
 

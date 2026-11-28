@@ -10,9 +10,11 @@ import pandas as pd
 import pytest
 
 from analysis.contracts import ROOT
+from analysis.common import sha256_file
 from analysis.final_results import run
 from analysis.provenance import (
     read_predictions,
+    read_task4_release_manifest,
     read_split_manifest,
     read_task5_run_manifest,
     reconcile_inputs,
@@ -22,12 +24,14 @@ FIXTURES = Path(__file__).parent / "fixtures"
 CONFIG = ROOT / "configs" / "evaluation_v1.yaml"
 MANIFEST = FIXTURES / "synthetic_final_analysis_split_manifest_v1.csv"
 RUN_MANIFEST = FIXTURES / "synthetic_final_analysis_prediction_manifest_v1.json"
+RELEASE_MANIFEST = FIXTURES / "synthetic_final_analysis_release_manifest_v1.json"
 
 
 def make_args(tmp_path: Path, *, overwrite: bool = False) -> argparse.Namespace:
     return argparse.Namespace(
         config=CONFIG,
         manifest=MANIFEST,
+        release_manifest=RELEASE_MANIFEST,
         run_manifest=RUN_MANIFEST,
         predictions=None,
         out_dir=tmp_path / "results",
@@ -73,6 +77,11 @@ def test_final_outputs_are_complete_and_scope_labelled(tmp_path):
     report = (tmp_path / "report" / "final_results_interpretation_v1.md").read_text(encoding="utf-8")
     assert "Result scope warning" in report
     assert "not a new diagnosis" in report or "same two diagnostic classes" in report
+    notes = (tmp_path / "report" / "analysis_notes_v1.md").read_text(encoding="utf-8")
+    assert "does not execute the Task 3 acceptance runner" in notes
+    assert "was used to verify" not in notes
+    evaluation_manifest = json.loads((tmp_path / "evaluation_run_manifest_v1.json").read_text())
+    assert evaluation_manifest["task3_acceptance_runner"] == "not_run_by_task6_cli"
 
 
 def test_synthetic_fixture_score_directions_match_frozen_handoff(tmp_path):
@@ -99,10 +108,7 @@ def test_manifest_split_mismatch_is_rejected():
     manifest = read_split_manifest(MANIFEST)
     manifest.loc[manifest["subject_id"].eq("CAL_000"), "split"] = "id_test"
     with pytest.raises(ValueError, match="split disagrees"):
-        reconcile_inputs(
-            predictions, manifest, run_manifest, entries,
-            manifest_path=MANIFEST, manifest_hash="synthetic", min_seeds=1,
-        )
+        reconcile_fixture(predictions, manifest, run_manifest, entries)
 
 
 def test_missing_prediction_participant_is_rejected():
@@ -112,10 +118,80 @@ def test_missing_prediction_participant_is_rejected():
     first = predictions.index[0]
     predictions = predictions.drop(index=first).reset_index(drop=True)
     with pytest.raises(ValueError, match="Participant coverage mismatch"):
-        reconcile_inputs(
-            predictions, manifest, run_manifest, entries,
-            manifest_path=MANIFEST, manifest_hash="synthetic", min_seeds=1,
-        )
+        reconcile_fixture(predictions, manifest, run_manifest, entries)
+
+
+def reconcile_fixture(predictions, manifest, run_manifest, entries, *, release_path=RELEASE_MANIFEST):
+    release_manifest = read_task4_release_manifest(release_path)
+    return reconcile_inputs(
+        predictions, manifest, run_manifest, entries,
+        manifest_path=MANIFEST,
+        manifest_hash=sha256_file(MANIFEST),
+        release_manifest_path=release_path,
+        release_manifest_hash=sha256_file(release_path),
+        release_manifest=release_manifest,
+        min_seeds=1,
+    )
+
+
+def test_validation_rows_are_allowed_as_optional_task5_export():
+    run_manifest, entries = read_task5_run_manifest(RUN_MANIFEST)
+    predictions = read_predictions(entries, None)
+    manifest = read_split_manifest(MANIFEST)
+    result = reconcile_fixture(predictions, manifest, run_manifest, entries)
+    assert result["counts"]["expected_evaluation_ids_per_run"] == 36
+
+
+def test_run_manifest_scope_must_be_explicit():
+    run_manifest, entries = read_task5_run_manifest(RUN_MANIFEST)
+    predictions = read_predictions(entries, None)
+    manifest = read_split_manifest(MANIFEST)
+    run_manifest.pop("scope")
+    with pytest.raises(ValueError, match="must declare scope"):
+        reconcile_fixture(predictions, manifest, run_manifest, entries)
+
+
+def test_task4_release_and_split_hashes_are_required_and_matched():
+    run_manifest, entries = read_task5_run_manifest(RUN_MANIFEST)
+    predictions = read_predictions(entries, None)
+    manifest = read_split_manifest(MANIFEST)
+    run_manifest["data_release_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="does not match the supplied Task 4 release manifest"):
+        reconcile_fixture(predictions, manifest, run_manifest, entries)
+    run_manifest["data_release_sha256"] = sha256_file(RELEASE_MANIFEST)
+    run_manifest.pop("split_manifest_sha256")
+    with pytest.raises(ValueError, match="Split manifest SHA-256"):
+        reconcile_fixture(predictions, manifest, run_manifest, entries)
+
+
+def test_production_scope_rejects_nonaccepted_release(tmp_path):
+    run_manifest, entries = read_task5_run_manifest(RUN_MANIFEST)
+    predictions = read_predictions(entries, None)
+    manifest = read_split_manifest(MANIFEST)
+    run_manifest["scope"] = "production"
+    release_payload = json.loads(RELEASE_MANIFEST.read_text(encoding="utf-8"))
+    release_payload.update(kind="abide", status="candidate")
+    release_payload["acceptance"] = {
+        "record": "synthetic placeholder", "date": "2026-01-01",
+        "pair_a": "A", "pair_b": "B", "pair_c": "C",
+    }
+    release_path = tmp_path / "candidate_release_manifest.json"
+    release_path.write_text(json.dumps(release_payload), encoding="utf-8")
+    run_manifest["data_release_sha256"] = sha256_file(release_path)
+    with pytest.raises(ValueError, match="ACCEPTED ABIDE Task 4 release"):
+        reconcile_fixture(predictions, manifest, run_manifest, entries, release_path=release_path)
+
+
+def test_prediction_overrides_are_checked_against_seed_hashes(tmp_path):
+    _, entries = read_task5_run_manifest(RUN_MANIFEST)
+    original = entries[0]["prediction_path"]
+    read_predictions(entries, [original, original])
+    changed = tmp_path / "changed_predictions.csv"
+    content = original.read_text(encoding="utf-8")
+    changed.write_text(content.replace("0.0,-3.4", "0.1,-3.4", 1), encoding="utf-8")
+    _, entries = read_task5_run_manifest(RUN_MANIFEST)
+    with pytest.raises(ValueError, match="SHA-256 mismatch for override"):
+        read_predictions(entries, [changed, original])
 
 
 def test_duplicate_seed_in_run_manifest_is_rejected(tmp_path):
@@ -130,16 +206,19 @@ def test_duplicate_seed_in_run_manifest_is_rejected(tmp_path):
 def test_rerun_with_overwrite_reproduces_numeric_outputs(tmp_path):
     first_args = make_args(tmp_path)
     run(first_args)
-    second_args = make_args(tmp_path, overwrite=True)
-    run(second_args)
     names = (
         "metrics_per_seed_v1.csv", "metrics_summary.csv", "calibration_summary.csv",
         "ood_subgroup_v1.csv", "participant_bootstrap_v1.csv", "bootstrap_summary_v1.csv",
         "temperature_fits_v1.csv", "temperature_invariance_v1.csv",
     )
+    original = {
+        name: (tmp_path / "results" / name).read_bytes()
+        for name in names
+    }
+    second_args = make_args(tmp_path, overwrite=True)
+    run(second_args)
     for name in names:
-        original = (tmp_path / "results" / name).read_bytes()
         rerun = (tmp_path / "results" / name).read_bytes()
-        assert original == rerun, name
+        assert original[name] == rerun, name
     notes = (tmp_path / "report" / "analysis_notes_v1.md").read_text(encoding="utf-8")
     assert "participant rows" in notes

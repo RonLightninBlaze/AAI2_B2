@@ -86,7 +86,10 @@ def write_reports(
     ]
     conventions_text = "\n".join(f"- {name}: {value}" for name, value in conventions)
 
-    input_paths = [relative_path(config_path), relative_path(run_manifest_path), relative_path(manifest_path)]
+    input_paths = [
+        relative_path(config_path), relative_path(run_manifest_path), relative_path(manifest_path),
+        reconciliation["release_manifest_path"],
+    ]
     input_paths.extend(sorted({relative_path(Path(e["prediction_path"])) for e in entries}))
     flags = reconciliation["protocol_flags"]
     flags_text = "\n".join(f"- {flag}" for flag in flags) if flags else "- No protocol flags were detected from recorded metadata."
@@ -106,13 +109,14 @@ def write_reports(
 **Scope:** {reconciliation['scope']}
 
 This final analysis applies the frozen Task 3 evaluation protocol to the exported Task 5 logits. It validates
-participant provenance against the frozen Task 4 manifest, reports per-seed results before any
+participant provenance against the accepted Task 4 release manifest and split manifest, reports per-seed results before any
 aggregate, and keeps calibration as a separate question from MSP rank-based detection.
 
 ## Inputs and fingerprints
 
 - Evaluation config: `{relative_path(config_path)}` (SHA-256 `{config_hash}`)
 - Split manifest: `{relative_path(manifest_path)}` (SHA-256 `{manifest_hash}`)
+- Accepted Task 4 release manifest: `{reconciliation['release_manifest_path']}` (SHA-256 `{reconciliation['release_manifest_sha256']}`)
 - Prediction manifest: `{relative_path(run_manifest_path)}`
 - Data release identifier: `{data_release}`
 - Data release hash: `{release_hash}`
@@ -132,7 +136,8 @@ aggregate, and keeps calibration as a separate question from MSP rank-based dete
 
 Every prediction row was joined one-to-one to the manifest by `subject_id`; split and diagnosis
 were required to match. Each run was required to contain exactly the manifest's evaluation
-participants. No participant was removed for correctness, confidence, or metric value.
+participants. Complete validation rows may also be present and are excluded from evaluation.
+No participant was removed for correctness, confidence, or metric value.
 
 ## Frozen score, metric, and uncertainty conventions
 
@@ -155,8 +160,9 @@ fitted once on the original calibration split and held fixed during test-set res
 per-seed estimate, participant percentile interval, and seed mean/SD are separate outputs and
 answer different uncertainty questions.
 
-The acceptance runner `python -m scripts.task3_acceptance` was used to verify the frozen synthetic
-fixture before this real-input analysis. Its synthetic values are not scientific results.
+The Task 6 CLI does not execute the Task 3 acceptance runner. This report makes no claim that
+`python -m scripts.task3_acceptance` was run as part of this analysis; the frozen Task 3 evaluator
+and configuration are consumed directly.
 
 ## Outputs
 
@@ -339,6 +345,10 @@ def write_run_manifest(
             "split_manifest": {
                 "path": relative_path(manifest_path), "sha256": manifest_hash,
             },
+            "task4_release_manifest": {
+                "path": reconciliation["release_manifest_path"],
+                "sha256": reconciliation["release_manifest_sha256"],
+            },
             "predictions": sorted([
                 {
                     "seed": int(e["seed"]),
@@ -353,6 +363,7 @@ def write_run_manifest(
         "data_release_sha256": prediction_manifest.get("data_release_sha256"),
         "model_config": prediction_manifest.get("model_config_id", prediction_manifest.get("model_config")),
         "selection_splits": prediction_manifest.get("selection_splits"),
+        "task3_acceptance_runner": "not_run_by_task6_cli",
         "counts": reconciliation["counts"],
         "protocol_flags": reconciliation["protocol_flags"],
         "bootstrap": {

@@ -16,10 +16,12 @@ def main() -> None:
         description="Run the final uncertainty/OOD/calibration analysis from frozen inputs"
     )
     parser.add_argument("--manifest", type=Path, required=True, help="Frozen split manifest CSV")
+    parser.add_argument("--release-manifest", type=Path, required=True,
+                        help="Accepted Task 4 release_manifest_v1.json for this split manifest")
     parser.add_argument("--run-manifest", type=Path, required=True,
                         help="Seed/checkpoint prediction manifest JSON")
     parser.add_argument("--predictions", type=Path, nargs="*", default=None,
-                        help="Override prediction CSV paths from the run manifest")
+                        help="Override one CSV per seed, in run-manifest order; each must match its recorded SHA-256")
     parser.add_argument("--config", type=Path, default=ROOT / "configs" / "evaluation_v1.yaml")
     parser.add_argument("--out-dir", type=Path, default=ROOT / "results")
     parser.add_argument("--report-dir", type=Path, default=ROOT / "report")

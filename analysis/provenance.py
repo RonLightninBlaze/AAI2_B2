@@ -78,6 +78,28 @@ def read_split_manifest(path: Path) -> pd.DataFrame:
     return result
 
 
+def read_task4_release_manifest(path: Path) -> dict[str, Any]:
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("Task 4 release manifest must be a JSON object.")
+    if isinstance(payload.get("schema_version"), bool) or payload.get("schema_version") != 1:
+        raise ValueError("Unsupported Task 4 release-manifest schema version.")
+    if payload.get("class_order") != ["TD", "ASD"]:
+        raise ValueError("Task 4 release manifest must use class_order [TD, ASD].")
+    for name in ("release_id", "kind", "status"):
+        if not isinstance(payload.get(name), str) or not payload[name].strip():
+            raise ValueError(f"Task 4 release manifest needs a nonempty {name}.")
+    artifacts = payload.get("artifacts")
+    if not isinstance(artifacts, dict):
+        raise ValueError("Task 4 release manifest needs an artifacts mapping.")
+    split_hash = artifacts.get("split_manifest_v1.csv")
+    if not isinstance(split_hash, str) or len(split_hash) != 64:
+        raise ValueError("Task 4 release manifest must hash split_manifest_v1.csv.")
+    if not isinstance(payload.get("qc"), dict):
+        raise ValueError("Task 4 release manifest needs QC evidence.")
+    return payload
+
+
 def _resolve_input(
     path_value: str, run_manifest_path: Path, base_dir: Path | None = None
 ) -> Path:
@@ -140,9 +162,27 @@ def read_task5_run_manifest(
 def read_predictions(
     entries: list[dict[str, Any]], explicit: list[Path] | None
 ) -> pd.DataFrame:
-    raw_paths = explicit if explicit else [
-        entry["prediction_path"] for entry in entries
-    ]
+    if explicit is not None:
+        if len(explicit) != len(entries):
+            raise ValueError(
+                "--predictions must provide exactly one path per seed, in run-manifest order."
+            )
+        for entry, raw_path in zip(entries, explicit):
+            path = Path(raw_path).resolve()
+            if not path.is_file():
+                raise FileNotFoundError(f"Prediction file does not exist: {path}")
+            expected = entry.get("prediction_sha256")
+            if not isinstance(expected, str) or len(expected) != 64:
+                raise ValueError(
+                    f"Prediction SHA-256 is required to override seed {entry['seed']} input."
+                )
+            if sha256_file(path) != expected:
+                raise ValueError(
+                    f"Prediction SHA-256 mismatch for override of seed {entry['seed']} "
+                    f"checkpoint {entry['checkpoint_id']!r}."
+                )
+            entry["prediction_path"] = path
+    raw_paths = [entry["prediction_path"] for entry in entries]
     paths: list[Path] = []
     seen_paths: set[Path] = set()
     for raw_path in raw_paths:
@@ -185,6 +225,9 @@ def reconcile_inputs(
     *,
     manifest_path: Path,
     manifest_hash: str,
+    release_manifest_path: Path,
+    release_manifest_hash: str,
+    release_manifest: dict[str, Any],
     min_seeds: int,
 ) -> dict[str, Any]:
     declared_runs = {(int(e["seed"]), str(e["checkpoint_id"])) for e in entries}
@@ -201,9 +244,48 @@ def reconcile_inputs(
     if len(declared_runs) < min_seeds:
         raise ValueError(f"Only {len(declared_runs)} seeds supplied; at least {min_seeds} required.")
 
+    scope = run_manifest.get("scope")
+    allowed_scopes = {
+        "production",
+        "synthetic_fixture_only_not_real_ABIDE_results",
+    }
+    if not isinstance(scope, str) or scope not in allowed_scopes:
+        raise ValueError(
+            "Task 5 run manifest must declare scope as 'production' or the canonical "
+            "synthetic-fixture scope."
+        )
+
+    expected_release_hash = run_manifest.get("data_release_sha256")
+    if not isinstance(expected_release_hash, str) or expected_release_hash != release_manifest_hash:
+        raise ValueError(
+            "Task 5 data-release SHA-256 does not match the supplied Task 4 release manifest."
+        )
+    expected_release_id = run_manifest.get("data_release", run_manifest.get("data_release_id"))
+    if expected_release_id != release_manifest["release_id"]:
+        raise ValueError("Task 5 data-release identifier does not match the Task 4 release manifest.")
+
     expected_hash = run_manifest.get("split_manifest_sha256")
-    if expected_hash is not None and str(expected_hash) != manifest_hash:
+    if not isinstance(expected_hash, str) or expected_hash != manifest_hash:
         raise ValueError("Split manifest SHA-256 does not match the Task 5 run manifest.")
+    if release_manifest["artifacts"]["split_manifest_v1.csv"] != manifest_hash:
+        raise ValueError("Split manifest SHA-256 does not match the Task 4 release manifest.")
+
+    status = release_manifest["status"].upper()
+    if scope == "production":
+        acceptance = release_manifest.get("acceptance")
+        if (status != "ACCEPTED" or release_manifest["kind"] != "abide"
+                or not isinstance(acceptance, dict)
+                or not all(isinstance(acceptance.get(key), str) and acceptance[key].strip()
+                           for key in ("record", "date", "pair_a", "pair_b", "pair_c"))):
+            raise ValueError(
+                "Production analysis requires an ACCEPTED ABIDE Task 4 release with dated Pair A/B/C sign-off."
+            )
+        if "post_qc_gate_failures" not in release_manifest["qc"]:
+            raise ValueError("Task 4 release manifest is missing post-QC gate results.")
+        if release_manifest["qc"]["post_qc_gate_failures"]:
+            raise ValueError("Accepted Task 4 release records failed post-QC gates.")
+    elif release_manifest["kind"] != "synthetic" or status not in {"NONFINAL", "SYNTHETIC"}:
+        raise ValueError("Synthetic analysis requires a NONFINAL synthetic Task 4 release manifest.")
 
     for entry in entries:
         expected = entry.get("prediction_sha256")
@@ -241,12 +323,16 @@ def reconcile_inputs(
         raise ValueError(f"Prediction y_true disagrees with manifest for {bad!r}.")
 
     manifest_eval = manifest.loc[manifest["split"].isin(EVALUATION_SPLITS)]
+    manifest_validation_ids = set(
+        manifest.loc[manifest["split"].eq("validation"), "subject_id"].astype(str)
+    )
     expected_ids = set(manifest_eval["subject_id"].astype(str))
     for seed, checkpoint in sorted(declared_runs):
         rows = predictions.loc[
             predictions["seed"].eq(seed) & predictions["checkpoint_id"].eq(checkpoint)
         ]
-        actual_ids = set(rows["subject_id"].astype(str))
+        evaluation_rows = rows.loc[rows["split"].isin(EVALUATION_SPLITS)]
+        actual_ids = set(evaluation_rows["subject_id"].astype(str))
         if actual_ids != expected_ids:
             missing = sorted(expected_ids - actual_ids)
             extra = sorted(actual_ids - expected_ids)
@@ -255,10 +341,25 @@ def reconcile_inputs(
                 f"missing={missing[:5]}, extra={extra[:5]}"
             )
         for split in EVALUATION_SPLITS:
-            if not rows["split"].eq(split).any():
+            expected_split_ids = set(
+                manifest.loc[manifest["split"].eq(split), "subject_id"].astype(str)
+            )
+            actual_split_ids = set(
+                rows.loc[rows["split"].eq(split), "subject_id"].astype(str)
+            )
+            if actual_split_ids != expected_split_ids:
                 raise ValueError(
-                    f"Missing {split!r} predictions for seed={seed}, checkpoint={checkpoint!r}."
+                    f"Participant coverage mismatch for split={split!r}, seed={seed}, "
+                    f"checkpoint={checkpoint!r}."
                 )
+        actual_validation_ids = set(
+            rows.loc[rows["split"].eq("validation"), "subject_id"].astype(str)
+        )
+        if actual_validation_ids and actual_validation_ids != manifest_validation_ids:
+            raise ValueError(
+                f"Optional validation predictions must cover the complete validation split "
+                f"for seed={seed}, checkpoint={checkpoint!r}."
+            )
 
     protocol_flags: list[str] = []
     selection_splits = run_manifest.get("selection_splits")
@@ -273,14 +374,13 @@ def reconcile_inputs(
                 "Run manifest records checkpoint selection using non-training splits: "
                 + ", ".join(sorted(forbidden))
             )
-    if run_manifest.get("data_release_sha256") is None:
-        protocol_flags.append("Task 4 data-release hash is not recorded in the run manifest.")
     if run_manifest.get("model_config_id") is None and run_manifest.get("model_config") is None:
         protocol_flags.append("Task 5 model-config identifier is not recorded in the run manifest.")
     if any(e.get("checkpoint_sha256") is None for e in entries):
         protocol_flags.append("One or more Task 5 checkpoint hashes are not recorded.")
+    if any(e.get("prediction_sha256") is None for e in entries):
+        protocol_flags.append("One or more Task 5 prediction-file hashes are not recorded.")
 
-    scope = str(run_manifest.get("scope", "production"))
     counts = {
         "manifest_total": int(len(manifest)),
         "manifest_evaluation": int(len(manifest_eval)),
@@ -298,4 +398,6 @@ def reconcile_inputs(
         "declared_runs": sorted(declared_runs),
         "manifest_path": relative_path(manifest_path),
         "manifest_sha256": manifest_hash,
+        "release_manifest_path": relative_path(release_manifest_path),
+        "release_manifest_sha256": release_manifest_hash,
     }

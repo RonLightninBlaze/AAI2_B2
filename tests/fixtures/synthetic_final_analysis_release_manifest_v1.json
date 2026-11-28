@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "release_id": "synthetic_final_analysis_fixture_v1",
+  "kind": "synthetic",
+  "status": "NONFINAL",
+  "class_order": ["TD", "ASD"],
+  "artifacts": {
+    "split_manifest_v1.csv": "9c2bd33a2b913ba5462c52cd1f59b70920e8add0af0ecc69ea49d54e77f0adc5"
+  },
+  "acceptance": null,
+  "protocol": {},
+  "qc": {}
+}
