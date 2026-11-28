@@ -19,7 +19,7 @@ def main() -> None:
     parser.add_argument("--release-manifest", type=Path, required=True,
                         help="Accepted Task 4 release_manifest_v1.json for this split manifest")
     parser.add_argument("--run-manifest", type=Path, required=True,
-                        help="Seed/checkpoint prediction manifest JSON")
+                        help="Task 5 seed/checkpoint manifest JSON or run_manifest_v1.csv")
     parser.add_argument("--predictions", type=Path, nargs="*", default=None,
                         help="Override one CSV per seed, in run-manifest order; each must match its recorded SHA-256")
     parser.add_argument("--config", type=Path, default=ROOT / "configs" / "evaluation_v1.yaml")

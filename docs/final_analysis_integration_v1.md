@@ -25,7 +25,7 @@ The CLI is:
 python -m scripts.run_final_analysis
 ```
 
-Inputs are explicit: `--manifest` is the frozen split manifest, `--release-manifest` is the accepted Task 4 per-release `release_manifest_v1.json`, `--run-manifest` is the prediction/checkpoint manifest, and `--config` defaults to `configs/evaluation_v1.yaml`. The Task 5 release hash must match the supplied Task 4 manifest, and both manifests must record the same split-manifest hash. When using `--predictions`, supply one hashed file per seed in run-manifest order. Outputs default to `results/`, `report/`, and `experiments/evaluation_run_manifest_v1.json`.
+Inputs are explicit: `--manifest` is the frozen split manifest, `--release-manifest` is the accepted Task 4 per-release `release_manifest_v1.json`, `--run-manifest` accepts either the normalized JSON contract or Task 5's `run_manifest_v1.csv`, and `--config` defaults to `configs/evaluation_v1.yaml`. For Task 5 CSV manifests, the adapter maps each completed row to a seed/checkpoint and verifies the recorded release, split, checkpoint, and prediction hashes. It resolves prediction paths from a `prediction_file` column when present, otherwise from `predictions/predictions_seed{seed}.csv` beside the manifest. If the Task 5 frozen-selection sidecars accompany the CSV, their hashes and seed summaries are checked and their selection rule is recorded. The Task 5 release hash must match the supplied Task 4 release manifest, and both manifests must record the same split-manifest hash. When using `--predictions`, supply one hashed file per seed in run-manifest order. Outputs default to `results/`, `report/`, and `experiments/evaluation_run_manifest_v1.json`.
 
 ## Integrity rules
 
@@ -59,21 +59,20 @@ Existing expected outputs are not overwritten unless `--overwrite` is supplied. 
 
 ## Missing upstream inputs
 
-The code is ready, but real results are blocked by upstream artifacts. These are dependencies, not gaps to fill with invented participants.
+The Task 5 BrainNetCNN package is available in the supplied `AAI2_BrainNetCNN/keep/production/run/` folder. It contains the five production-seed prediction CSVs, `run_manifest_v1.csv`, checkpoints, logs, and frozen-selection records; Task 6 now adapts that CSV manifest directly. The Task 4 split and release manifests can remain on private Google Drive and be passed by mounted path. Task 6 consumes those small manifests and the prediction CSVs; it does not load the full connectivity dataset.
 
-| Source | Missing input | Why it is needed |
+| Source | Input needed at run time | Why it is needed |
 | --- | --- | --- |
-| Pair A / Task 4 | Accepted per-release `release_manifest_v1.json`, frozen split manifest, cohort metadata, QC report. | Provenance join, accepted-release and hash verification, and confirmation that the shifted population was fixed before model performance was inspected. |
-| Pair C / Task 5 | Final per-seed prediction CSVs with `subject_id`, `split`, `y_true`, `logit_td`, `logit_asd`, `seed`, `checkpoint_id`. | Metric computation one seed/checkpoint at a time. |
-| Pair C / Task 5 | Prediction/checkpoint manifest with scope, release and model IDs, selection splits, checkpoint hashes, and checkpoint mapping. | Run validation, protocol flags, and reproducibility. |
-| Pair C / Task 5 | Training logs or equivalent confirmation that calibration/test metrics were not used for hyperparameter selection. | Required to avoid a protocol deviation. |
+| Pair A / Task 4 | Accepted per-release `release_manifest_v1.json` and the exact frozen split-manifest CSV, accessible from Drive. | Provenance join, accepted-release and hash verification, and confirmation that the shifted population was fixed before model performance was inspected. |
+| Pair C / Task 5 | The supplied production prediction CSVs and `run_manifest_v1.csv`. | Metric computation one seed/checkpoint at a time; the adapter verifies per-file hashes and run mapping. |
+| Pair C / Task 5 | Frozen-selection records and training logs from the supplied package. | Confirm that validation, rather than calibration or test metrics, selected checkpoints and hyperparameters. |
 
 Task 3 is already available: `evaluation/`, `configs/evaluation_v1.yaml`, `report/metric_spec_v1.md`, `report/evaluation_handoff_v1.md`, and the synthetic test suite are integrated and passing. Task 1 and Task 2 feed the above indirectly through the accepted shift definition and the `[TD, ASD]` logit interface.
 
 ## Integration procedure when ready
 
-1. Obtain the real Task 4 and Task 5 artifacts from the owning pairs. Keep restricted participant-level data and manifests outside public version control.
-2. Confirm that the Task 4 manifest matches the accepted design and that the Task 5 manifest points to the final checkpoint for each independent seed.
+1. Mount or otherwise make the private Task 4 split and release manifests available. Keep participant-level data and manifests outside public version control.
+2. Confirm that the Task 4 manifest matches the accepted design and that the supplied Task 5 CSV manifest points to the final checkpoint for each independent seed.
 3. Run the full test suite from the project environment:
 
    ```bash
@@ -86,7 +85,7 @@ Task 3 is already available: `evaluation/`, `configs/evaluation_v1.yaml`, `repor
    python -m scripts.run_final_analysis \
      --manifest <task4_frozen_split_manifest.csv> \
      --release-manifest <task4_release_manifest_v1.json> \
-     --run-manifest <task5_prediction_manifest.json> \
+     --run-manifest <AAI2_BrainNetCNN/keep/production/run/run_manifest_v1.csv> \
      --config configs/evaluation_v1.yaml \
      --out-dir results \
      --report-dir report \

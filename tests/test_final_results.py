@@ -203,6 +203,87 @@ def test_duplicate_seed_in_run_manifest_is_rejected(tmp_path):
         read_task5_run_manifest(path, base_dir=FIXTURES)
 
 
+def _write_task5_csv_bundle(tmp_path: Path, *, selection_sidecars: bool = True):
+    manifest_dir = tmp_path / "task5"
+    prediction_dir = manifest_dir / "predictions"
+    prediction_dir.mkdir(parents=True)
+    source = pd.read_csv(FIXTURES / "synthetic_final_analysis_predictions_v1.csv")
+    rows = []
+    summaries = []
+    for seed, frame in source.groupby("seed", sort=True):
+        prediction_path = prediction_dir / f"predictions_seed{seed}.csv"
+        frame.to_csv(prediction_path, index=False)
+        summary = {
+            "seed": int(seed),
+            "run_id": f"synthetic_seed{seed}",
+            "status": "complete",
+            "scope": "synthetic_fixture_only_not_real_ABIDE_results",
+            "model_name": "synthetic_cnn_v1",
+            "data_release": "synthetic_final_analysis_fixture_v1",
+            "release_sha256": sha256_file(RELEASE_MANIFEST),
+            "manifest_sha256": sha256_file(MANIFEST),
+            "config_sha256": "a" * 64,
+            "checkpoint_id": str(frame["checkpoint_id"].iloc[0]),
+            "checkpoint_sha256": "b" * 64,
+            "predictions_sha256": sha256_file(prediction_path),
+        }
+        summaries.append(summary)
+        rows.append(summary)
+    run_manifest_path = manifest_dir / "run_manifest_v1.csv"
+    pd.DataFrame(rows).to_csv(run_manifest_path, index=False)
+    if selection_sidecars:
+        frozen_path = manifest_dir / "frozen_selection.json"
+        frozen_path.write_text(json.dumps({
+            "mode": "synthetic_fixture_only_not_real_ABIDE_results",
+            "seeds": [row["seed"] for row in summaries],
+            "selection_rule": "minimum validation cross-entropy; ties use declaration order",
+        }), encoding="utf-8")
+        frozen_hash = sha256_file(frozen_path)
+        for row in summaries:
+            (manifest_dir / f"seed{row['seed']:02d}_complete.json").write_text(
+                json.dumps({"frozen_selection_sha256": frozen_hash, "summary": row}),
+                encoding="utf-8",
+            )
+    return run_manifest_path
+
+
+def test_task5_csv_manifest_adapts_predictions_and_selection_provenance(tmp_path):
+    path = _write_task5_csv_bundle(tmp_path)
+    run_manifest, entries = read_task5_run_manifest(path)
+    predictions = read_predictions(entries, None)
+    manifest = read_split_manifest(MANIFEST)
+    result = reconcile_fixture(predictions, manifest, run_manifest, entries)
+
+    assert run_manifest["data_release_sha256"] == sha256_file(RELEASE_MANIFEST)
+    assert run_manifest["split_manifest_sha256"] == sha256_file(MANIFEST)
+    assert run_manifest["selection_splits"] == ["validation"]
+    assert result["counts"]["runs"] == 2
+    assert not result["protocol_flags"]
+
+
+def test_task5_csv_manifest_checks_prediction_hash(tmp_path):
+    path = _write_task5_csv_bundle(tmp_path)
+    _, entries = read_task5_run_manifest(path)
+    original = entries[0]["prediction_path"]
+    original.write_text(original.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    run_manifest, entries = read_task5_run_manifest(path)
+    predictions = read_predictions(entries, None)
+    manifest = read_split_manifest(MANIFEST)
+    with pytest.raises(ValueError, match="Prediction SHA-256 mismatch"):
+        reconcile_fixture(predictions, manifest, run_manifest, entries)
+
+
+def test_task5_csv_without_selection_sidecars_is_flagged(tmp_path):
+    path = _write_task5_csv_bundle(tmp_path, selection_sidecars=False)
+    run_manifest, entries = read_task5_run_manifest(path)
+    predictions = read_predictions(entries, None)
+    manifest = read_split_manifest(MANIFEST)
+    result = reconcile_fixture(predictions, manifest, run_manifest, entries)
+    assert "selection_splits" not in run_manifest
+    assert any("checkpoint-selection splits are not recorded" in flag
+               for flag in result["protocol_flags"])
+
+
 def test_rerun_with_overwrite_reproduces_numeric_outputs(tmp_path):
     first_args = make_args(tmp_path)
     run(first_args)

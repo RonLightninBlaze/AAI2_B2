@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -121,6 +122,9 @@ def _resolve_input(
 def read_task5_run_manifest(
     path: Path, *, base_dir: Path | None = None
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    if Path(path).suffix.lower() == ".csv":
+        return _read_task5_csv_run_manifest(Path(path), base_dir=base_dir)
+
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
         raise ValueError("Prediction manifest must be a JSON object.")
@@ -157,6 +161,179 @@ def read_task5_run_manifest(
         )
         entries.append(entry)
     return payload, entries
+
+
+def _read_task5_csv_run_manifest(
+    path: Path, *, base_dir: Path | None = None
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Adapt Task 5's v1 production CSV manifest to the Task 6 input contract.
+
+    Task 5 records one run per row and stores predictions under
+    ``predictions/predictions_seed{seed}.csv`` beside this manifest.  The
+    optional ``prediction_file`` column can be used when exports are elsewhere.
+    """
+    required = {
+        "seed", "run_id", "status", "scope", "model_name", "data_release",
+        "release_sha256", "manifest_sha256", "config_sha256", "checkpoint_id",
+        "checkpoint_sha256", "predictions_sha256",
+    }
+    frame = pd.read_csv(path, dtype="string", keep_default_na=False)
+    missing = sorted(required - set(frame.columns))
+    if missing:
+        raise ValueError(f"Task 5 CSV run manifest is missing columns: {missing}")
+    if frame.empty:
+        raise ValueError("Task 5 CSV run manifest contains no runs.")
+
+    rows = frame.to_dict(orient="records")
+    entries: list[dict[str, Any]] = []
+    seen_seeds: set[int] = set()
+    seen_checkpoints: set[str] = set()
+    shared_fields = (
+        "scope", "model_name", "data_release", "release_sha256",
+        "manifest_sha256", "data_fingerprint",
+    )
+    for index, row in enumerate(rows):
+        values = {key: str(row.get(key, "")).strip() for key in frame.columns}
+        try:
+            seed = int(values["seed"])
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Task 5 CSV run manifest row {index} has an invalid seed.") from exc
+        if str(seed) != values["seed"]:
+            raise ValueError(f"Task 5 CSV run manifest row {index} has a non-integer seed.")
+        if seed in seen_seeds:
+            raise ValueError(f"Task 5 CSV run manifest repeats seed {seed}.")
+        seen_seeds.add(seed)
+
+        if values["status"].lower() != "complete":
+            raise ValueError(
+                f"Task 5 CSV run manifest seed {seed} is not complete: {values['status']!r}."
+            )
+        for field in ("run_id", "scope", "model_name", "data_release", "checkpoint_id"):
+            if not values[field]:
+                raise ValueError(f"Task 5 CSV run manifest seed {seed} needs {field}.")
+        checkpoint_id = values["checkpoint_id"]
+        if checkpoint_id in seen_checkpoints:
+            raise ValueError(f"Task 5 CSV run manifest repeats checkpoint_id {checkpoint_id!r}.")
+        seen_checkpoints.add(checkpoint_id)
+
+        hashes: dict[str, str] = {}
+        for field in (
+            "release_sha256", "manifest_sha256", "config_sha256",
+            "checkpoint_sha256", "predictions_sha256",
+        ):
+            digest = values[field]
+            if not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+                raise ValueError(
+                    f"Task 5 CSV run manifest seed {seed} needs a valid {field}."
+                )
+            hashes[field] = digest.lower()
+
+        prediction_file = values.get("prediction_file", "")
+        if not prediction_file:
+            prediction_file = f"predictions/predictions_seed{seed}.csv"
+        entry = {
+            "seed": seed,
+            "run_id": values["run_id"],
+            "checkpoint_id": checkpoint_id,
+            "checkpoint_sha256": hashes["checkpoint_sha256"],
+            "prediction_sha256": hashes["predictions_sha256"],
+            "model_config_sha256": hashes["config_sha256"],
+            "prediction_path": _resolve_input(
+                prediction_file, path.resolve(), base_dir=base_dir
+            ),
+        }
+        entries.append(entry)
+
+    for field in shared_fields:
+        if field in frame.columns:
+            distinct = {str(row.get(field, "")).strip() for row in rows}
+            if len(distinct) != 1 or not next(iter(distinct)):
+                raise ValueError(
+                    f"Task 5 CSV run manifest must use one nonempty {field} across all seeds."
+                )
+
+    first = rows[0]
+    payload: dict[str, Any] = {
+        "scope": str(first["scope"]).strip(),
+        "data_release": str(first["data_release"]).strip(),
+        # In Task 5 v1 this is the SHA-256 of Task 4's release_manifest_v1.json.
+        "data_release_sha256": str(first["release_sha256"]).strip().lower(),
+        "split_manifest_sha256": str(first["manifest_sha256"]).strip().lower(),
+        "model_config_id": str(first["model_name"]).strip(),
+        "seeds": [
+            {
+                "seed": entry["seed"],
+                "checkpoint_id": entry["checkpoint_id"],
+                "prediction_file": str(entry["prediction_path"]),
+                "prediction_sha256": entry["prediction_sha256"],
+                "checkpoint_sha256": entry["checkpoint_sha256"],
+                "model_config_sha256": entry["model_config_sha256"],
+            }
+            for entry in entries
+        ],
+    }
+    selection_splits = _task5_csv_selection_splits(path, rows, entries, payload["scope"])
+    if selection_splits is not None:
+        payload["selection_splits"] = selection_splits
+    return payload, entries
+
+
+def _task5_csv_selection_splits(
+    path: Path,
+    rows: list[dict[str, Any]],
+    entries: list[dict[str, Any]],
+    scope: str,
+) -> list[str] | None:
+    """Use Task 5's frozen selection sidecars when they accompany the CSV."""
+    frozen_path = path.parent / "frozen_selection.json"
+    completion_paths = [path.parent / f"seed{entry['seed']:02d}_complete.json" for entry in entries]
+    present = frozen_path.is_file() or any(item.is_file() for item in completion_paths)
+    if not present:
+        return None
+    if not frozen_path.is_file() or not all(item.is_file() for item in completion_paths):
+        raise ValueError("Task 5 CSV manifest has incomplete frozen-selection sidecars.")
+
+    frozen = json.loads(frozen_path.read_text(encoding="utf-8"))
+    if not isinstance(frozen, dict):
+        raise ValueError("Task 5 frozen_selection.json must be a JSON object.")
+    frozen_seeds = frozen.get("seeds")
+    expected_seeds = [entry["seed"] for entry in entries]
+    if (frozen.get("mode") != scope or not isinstance(frozen_seeds, list)
+            or sorted(frozen_seeds) != sorted(expected_seeds)):
+        raise ValueError("Task 5 frozen selection does not match the CSV manifest scope/seeds.")
+    frozen_hash = sha256_file(frozen_path)
+
+    fields = (
+        "seed", "run_id", "status", "scope", "model_name", "data_release",
+        "release_sha256", "manifest_sha256", "config_sha256", "checkpoint_id",
+        "checkpoint_sha256", "predictions_sha256",
+    )
+    for row, completion_path in zip(rows, completion_paths):
+        completion = json.loads(completion_path.read_text(encoding="utf-8"))
+        if not isinstance(completion, dict) or completion.get("frozen_selection_sha256") != frozen_hash:
+            raise ValueError(
+                f"Task 5 frozen-selection hash mismatch in {completion_path.name}."
+            )
+        summary = completion.get("summary")
+        if not isinstance(summary, dict):
+            raise ValueError(f"Task 5 completion record {completion_path.name} has no summary.")
+        for field in fields:
+            expected = str(row.get(field, "")).strip()
+            actual = str(summary.get(field, "")).strip()
+            if actual != expected:
+                raise ValueError(
+                    f"Task 5 completion record {completion_path.name} disagrees on {field}."
+                )
+
+    rule = frozen.get("selection_rule")
+    if not isinstance(rule, str):
+        return None
+    rule = rule.casefold()
+    selected = [
+        split for split in ("train", "validation", "calibration", "id_test", "shift_test")
+        if re.search(rf"\b{re.escape(split)}\b", rule)
+    ]
+    return selected or None
 
 
 def read_predictions(
