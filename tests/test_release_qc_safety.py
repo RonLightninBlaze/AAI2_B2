@@ -157,7 +157,7 @@ def test_verify_rejects_incomplete_inventory_marked_39_of_40(work, tmp_path):
     assert Q.verify(work["release"], p) == 1
 
 
-@pytest.mark.parametrize("record", ["39/40", "0/0", "", None, "all"])
+@pytest.mark.parametrize("record", ["39/40", "1/1", "0/0", "", None, "all"])
 def test_verify_rejects_manifest_without_all_checks_passed(work, tmp_path, record):
     p, _ = _manifest_variant(work, tmp_path, checks_passed=record)
     assert Q.verify(work["release"], p) == 1

@@ -45,6 +45,7 @@ LABELS = {0: "TD", 1: "ASD"}
 RELEASE_FILES = ("connectivity.npz", "split_manifest_v1.csv", "exclusions_v1.csv", "train.yaml")
 TOP_FILES = ("release_info_v1.json", "roi_qc_v1.csv")
 EXPECTED_FILES = frozenset(TOP_FILES) | frozenset(f"{v}/{f}" for v in VARIANTS for f in RELEASE_FILES)  # exactly 10
+EXPECTED_CHECK_COUNT = 40
 HAND_START, HAND_END = "## 10. Limitations", "## 12. Sign-off"
 EXIT_OK, EXIT_CHECKS_FAILED, EXIT_REFERENCE_KEPT = 0, 1, 2
 
@@ -327,12 +328,12 @@ def write_report(release: Path, root: Path, audit: pd.DataFrame, checks, manifes
 
 
 def checks_all_passed(record) -> bool:
-    """True only for a recorded result like '40/40' (at least one check, none failed)."""
+    """True only when the expected Task 4 checks all passed."""
     try:
         passed, total = (int(x) for x in str(record).split("/"))
     except (TypeError, ValueError):
         return False
-    return total > 0 and passed == total
+    return total == EXPECTED_CHECK_COUNT and passed == EXPECTED_CHECK_COUNT
 
 
 def release_inventory(release: Path) -> set[str]:
@@ -397,6 +398,8 @@ def report(release: Path, audit_path: Path, manifest_ref: Path, report_ref: Path
     audit = pd.read_csv(audit_path, dtype={"subject_id": str, "site_id": str, "exclusion_reason": str})
     audit["eligible_base"] = audit["eligible_base"].astype(str).str.lower().eq("true")
     checks = run_checks(release, audit)
+    if len(checks) != EXPECTED_CHECK_COUNT:
+        raise RuntimeError(f"Task 4 defines {len(checks)} QC checks; update EXPECTED_CHECK_COUNT from {EXPECTED_CHECK_COUNT}.")
     manifest = build_manifest(release, ROOT, release.name)
     n_ok = sum(ok for _, ok, _ in checks)
     manifest["checks_passed"] = f"{n_ok}/{len(checks)}"
