@@ -40,6 +40,10 @@ Review the generated audit memo and site ranking before sealing the new Task 4 r
 
 Train and export a new BrainNetCNN production run against the `keep/` NPZ and site-shift split manifest. The existing Task 5 prediction CSVs were generated from the age-shift release and must not be reused; their split and release hashes will not match.
 
+The end-to-end [Colab notebook](../notebooks/run_task5_task6_colab.ipynb) mounts the Drive folder containing `ABIDE_pcp/`, rebuilds the NYU audit and candidate release, trains Task 5 on a GPU, and runs Task 6 from the generated CSVs and manifests. Its default is a short NONFINAL pilot. For production, first run through the audit cell and review the cohort report; then provide the external acceptance JSON with separate keep/exclude Pair A/B/C sign-offs, change the stage to production, and continue from Task 4 release creation. The notebook verifies that accepted release and does not synthesize the sign-off. Outputs stay under the private Drive run folder. Use a fresh `RUN_TAG` for each new release/run because outputs are immutable.
+
+Task 6 can run in that same Colab session, but it does not use the GPU and only reads the compact release manifest, split manifest, and Task 5 prediction CSVs. Colab keeps the handoff together; it may not be faster than local CPU analysis.
+
 After Task 4 sign-off and Task 5 export, run Task 6 with the new split manifest, its accepted Task 4 `release_manifest_v1.json`, and the new Task 5 `run_manifest_v1.csv`:
 
 ```powershell

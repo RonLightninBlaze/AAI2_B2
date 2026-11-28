@@ -1,4 +1,4 @@
-"""Compare the review CNN runs with an L2-logistic connectivity baseline.
+"""Compare selected neural-network runs with an L2-logistic connectivity baseline.
 
 This script is intentionally split-safe: feature scaling and model fitting use
 only ``train`` rows, the regularization strength is selected on ``validation``
@@ -8,7 +8,7 @@ The default inputs are the invented Block 1 interface fixture. Consequently,
 the resulting numbers test the comparison workflow, not ASD classification.
 
 Run from the repository root with ``python -m experiments.compare_logistic_baseline``.
-The default CNN inputs are the completed validation-selected runs, not the
+The default neural inputs are the completed validation-selected CNN runs, not the
 earlier two-epoch interface checks. Each output directory is created once.
 """
 
@@ -54,6 +54,20 @@ DEFAULT_MANIFESTS = tuple(
 DEFAULT_OUTPUT = Path("results/logistic_baseline_comparison_v1/completed")
 C_GRID = np.logspace(-6, 3, 10)
 SPLITS = ("train", "validation", "calibration", "id_test", "shift_test")
+# Descriptive contract metadata; keep this comparison usable without importing
+# PyTorch merely to inspect already-exported neural predictions.
+NEURAL_MODELS = {
+    "ConnectivityCNN_v1": {
+        "model_config_version": "cnn_v1",
+        "parameter_count": 16_434,
+        "architecture": "four 3x3 convolutions (16/16/32/32), max pooling, global average pooling, linear 32->2",
+    },
+    "BrainNetCNN_small_v1": {
+        "model_config_version": "brainnetcnn_small_v1",
+        "parameter_count": 24_202,
+        "architecture": "E2E 1->8 row/column broadcast sum, E2N 8->8, N2G 8->16, linear 16->2",
+    },
+}
 DEFAULT_SCOPE = (
     "Invented Block 1 interface fixture with diagnosis-independent Gaussian ROI signals; "
     "workflow comparison only, not scientific ASD evidence"
@@ -166,27 +180,51 @@ def fit_baseline(features: np.ndarray, labels: np.ndarray, manifest: pd.DataFram
     return candidates[selected_index], tuning
 
 
+def neural_model_metadata(run_info: dict) -> dict:
+    """Identify versioned architectures, including original Task 2 manifests.
+
+    Legacy manifests predate ``model_name`` and identify the original network
+    with ``model_config_version=cnn_v1``. Unknown or contradictory metadata must
+    never silently acquire the original CNN label.
+    """
+    name = run_info.get("model_name")
+    version = run_info.get("model_config_version")
+    if name is None and version == "cnn_v1":
+        name = "ConnectivityCNN_v1"
+    if name not in NEURAL_MODELS:
+        raise ValueError("Unknown neural model identity in run manifest")
+    expected = NEURAL_MODELS[name]
+    if version is not None and version != expected["model_config_version"]:
+        raise ValueError("Neural model name and architecture version disagree")
+    if run_info.get("parameter_count") != expected["parameter_count"]:
+        raise ValueError("Neural model parameter count disagrees with its architecture")
+    return {"model_name": name, **expected}
+
+
 def validate_cnn_comparator(frame: pd.DataFrame, manifest: pd.DataFrame, run_info: dict) -> None:
     """Reject a comparison against different participants, labels or checkpoints."""
+    neural_model_metadata(run_info)
+    if frame.subject_id.duplicated().any():
+        raise ValueError("Duplicate neural prediction participant")
     if frame[["seed", "checkpoint_id"]].drop_duplicates().shape[0] != 1:
-        raise ValueError("Each prediction file must contain exactly one CNN run")
+        raise ValueError("Each prediction file must contain exactly one neural run")
     if frame.seed.iloc[0] != run_info["seed"] or frame.checkpoint_id.iloc[0] != run_info["best_checkpoint_id"]:
-        raise ValueError("CNN predictions must identify the validation-selected checkpoint")
+        raise ValueError("Neural predictions must identify the validation-selected checkpoint")
     if run_info["stop_reason"] not in {"early_stopping", "max_epochs"}:
-        raise ValueError("CNN training must have completed its declared stopping policy")
+        raise ValueError("Neural training must have completed its declared stopping policy")
     if run_info["train_count"] != int(manifest.split.eq("train").sum()) or run_info["validation_count"] != int(manifest.split.eq("validation").sum()):
-        raise ValueError("CNN training/validation counts disagree with this release")
+        raise ValueError("Neural training/validation counts disagree with this release")
     truth = manifest.set_index("subject_id")
     if not set(frame.subject_id).issubset(truth.index):
-        raise ValueError("CNN predictions contain unknown participants")
+        raise ValueError("Neural predictions contain unknown participants")
     aligned = truth.loc[frame.subject_id]
     if not np.array_equal(frame.split.to_numpy(), aligned.split.to_numpy()):
-        raise ValueError("CNN prediction split disagrees with the release")
+        raise ValueError("Neural prediction split disagrees with the release")
     if not np.array_equal(frame.y_true.to_numpy(), aligned.diagnosis.map({"TD": 0, "ASD": 1}).to_numpy()):
-        raise ValueError("CNN prediction labels disagree with the release")
+        raise ValueError("Neural prediction labels disagree with the release")
     for split in ("id_test", "shift_test"):
         if set(frame.loc[frame.split.eq(split), "subject_id"]) != set(manifest.loc[manifest.split.eq(split), "subject_id"]):
-            raise ValueError(f"CNN predictions must cover every {split} participant")
+            raise ValueError(f"Neural predictions must cover every {split} participant")
 
 
 def file_digest(path: Path) -> str:
@@ -199,7 +237,7 @@ def run(release: Path, predictions: list[Path], output: Path,
     if output.exists():
         raise FileExistsError(f"Choose a new output directory: {output}")
     if not predictions or len(predictions) != len(cnn_manifests):
-        raise ValueError("Supply one run manifest for each CNN prediction file")
+        raise ValueError("Supply one run manifest for each neural prediction file")
     matrices, labels, manifest = load_release(release)
     triangle = np.triu_indices(116, k=1)
     features = matrices[:, 0, triangle[0], triangle[1]]
@@ -209,13 +247,13 @@ def run(release: Path, predictions: list[Path], output: Path,
         frame = read_and_validate_predictions(path)
         run_info = json.loads(manifest_path.read_text(encoding="utf-8"))
         validate_cnn_comparator(frame, manifest, run_info)
-        key = (run_info["seed"], run_info["best_checkpoint_id"])
+        key = (neural_model_metadata(run_info)["model_name"], run_info["seed"], run_info["best_checkpoint_id"])
         if key in seen:
-            raise ValueError("Duplicate CNN comparator run")
+            raise ValueError("Duplicate neural comparator run")
         seen.add(key)
         cnn_runs.append((frame, run_info))
     if len({info["data_fingerprint"] for _, info in cnn_runs}) != 1:
-        raise ValueError("CNN runs were trained on different data releases")
+        raise ValueError("Neural runs were trained on different data releases")
 
     model, tuning = fit_baseline(features, labels, manifest)
     selected_c = float(model["logistic"].C)
@@ -223,17 +261,20 @@ def run(release: Path, predictions: list[Path], output: Path,
     for split in SPLITS:
         selected = manifest.split.eq(split).to_numpy()
         row = metrics(labels[selected], model.predict_proba(features[selected])[:, 1])
-        row.update(model="L2 logistic", seed=42, training_budget="converged", split=split)
+        row.update(model="L2 logistic", parameter_count=int(features.shape[1] + 1),
+                   seed=42, training_budget="converged", split=split)
         comparison_rows.append(row)
 
     for frame, run_info in cnn_runs:
+        architecture = neural_model_metadata(run_info)
         for split in SPLITS:
             selected = frame.loc[frame.split.eq(split)].copy()
             if selected.empty:
                 continue
             row = metrics(selected.y_true.to_numpy(dtype=np.int64), cnn_probability(selected))
             row.update(
-                model="ConnectivityCNN_v1",
+                model=architecture["model_name"],
+                parameter_count=architecture["parameter_count"],
                 seed=int(selected.seed.iloc[0]),
                 training_budget=f"{run_info['last_epoch']} epochs; best {run_info['best_epoch']}",
                 split=split,
@@ -276,7 +317,9 @@ def run(release: Path, predictions: list[Path], output: Path,
         "probabilities": "Uncalibrated for all models; calibration split not used for selection",
         "classification_rule": "P(ASD) > 0.5; exact ties select TD",
         "cnn_runs": [
-            {key: info[key] for key in ("seed", "best_epoch", "last_epoch", "stop_reason", "best_checkpoint_id", "data_fingerprint")}
+            {**neural_model_metadata(info),
+             **{key: info[key] for key in ("seed", "best_epoch", "last_epoch", "stop_reason", "best_checkpoint_id", "data_fingerprint")},
+             **{key: info[key] for key in ("session_seconds", "peak_process_rss_bytes", "peak_cuda_allocated_bytes") if key in info}}
             for _, info in cnn_runs
         ],
         "input_sha256": {
@@ -304,7 +347,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", type=Path, default=DEFAULT_RELEASE)
     parser.add_argument("--predictions", type=Path, nargs="*", default=list(DEFAULT_PREDICTIONS))
-    parser.add_argument("--cnn-manifests", type=Path, nargs="*", default=list(DEFAULT_MANIFESTS))
+    parser.add_argument("--cnn-manifests", "--neural-manifests", dest="cnn_manifests",
+                        type=Path, nargs="*", default=list(DEFAULT_MANIFESTS),
+                        help="One run manifest per neural prediction file (both model versions supported)")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--scope", default=DEFAULT_SCOPE, help="Describe provenance; required when using a different release")
     args = parser.parse_args()

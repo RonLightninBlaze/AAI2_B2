@@ -6,6 +6,7 @@ import pytest
 import yaml
 
 from src.preprocessing import assign_splits, build_releases, connectivity
+from src.release_validation import validate_release
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -82,6 +83,13 @@ def test_paired_releases_preserve_ids_and_split_assignments(tmp_path, scope):
         assert paths["data"]["release"] == f"test_release_{name}"
         assert Path(paths["data"]["manifest_path"]).resolve() == release / name / "split_manifest_v1.csv"
         assert Path(paths["data"]["npz_path"]).resolve() == release / name / "connectivity.npz"
+        intake = validate_release(release / name)
+        assert intake["status"] == "NONFINAL"
+        assert intake["release_id"] == f"test_release_{name}"
+        assert intake["post_qc_gate_failures"]
+        assert (release / name / "source_inventory_v1.csv").is_file()
+        with pytest.raises(ValueError, match="ACCEPTED"):
+            validate_release(release / name, require_accepted=True)
 
     with pytest.raises(FileExistsError):
         build_releases(audit_path, tmp_path, split_spec, shift_rules, release, scope)
@@ -133,3 +141,13 @@ def test_site_shift_release_holds_out_nyu_across_all_ages(tmp_path):
     info = yaml.safe_load((release / "release_info_v1.json").read_text())
     assert info["shift"]["type"] == "site"
     assert info["shift"]["site_id"] == "NYU"
+    release_manifest = yaml.safe_load((release / "keep/release_manifest_v1.json").read_text())
+    assert release_manifest["protocol"] == {
+        "site_shift": {"site_id": "NYU"},
+        "gate": {"shift_min_per_class": 20, "id_min_per_class": 100},
+    }
+    intake = validate_release(release / "keep")
+    assert set(intake["post_qc_gate_failures"]) == {
+        "shift_min_per_class:TD", "shift_min_per_class:ASD",
+        "id_min_per_class:TD", "id_min_per_class:ASD",
+    }

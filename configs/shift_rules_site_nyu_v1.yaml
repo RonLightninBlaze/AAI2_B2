@@ -25,6 +25,12 @@ site_shift_fallback:
   preferred_min_per_class: 25
   ranking: [preferred, total_n_desc, min_class_desc, imbalance_asc, site_id_asc]
 
+# Post-QC release gates for the explicit single-site holdout. Site overlap with
+# the ID pool is intentionally zero for this design.
+site_shift_gate:
+  shift_min_per_class: 20
+  id_min_per_class: 100
+
 id_split:
   fractions: {train: 0.60, validation: 0.15, calibration: 0.10, id_test: 0.15}
   stratify_by: diagnosis

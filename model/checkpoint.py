@@ -5,7 +5,7 @@ import hashlib
 import os
 import tempfile
 import torch
-from .cnn import ConnectivityCNN
+from .registry import MODEL_SPECS, build_model
 
 SCHEMA_VERSION = 1
 REQUIRED_KEYS = {
@@ -28,8 +28,10 @@ def weights_digest(state):
     return h.hexdigest()
 
 
-def checkpoint_identifier(state, seed, epoch):
-    return f"ConnectivityCNN_v1_seed{seed:02d}_epoch{epoch:03d}_{weights_digest(state)[:12]}"
+def checkpoint_identifier(state, seed, epoch, model_name="ConnectivityCNN_v1"):
+    if model_name not in MODEL_SPECS:
+        raise ValueError("Unsupported checkpoint model")
+    return f"{model_name}_seed{seed:02d}_epoch{epoch:03d}_{weights_digest(state)[:12]}"
 
 
 def save_checkpoint(path, checkpoint):
@@ -53,12 +55,14 @@ def load_checkpoint(path):
         raise ValueError("Incomplete project checkpoint schema")
     if checkpoint["schema_version"] != SCHEMA_VERSION:
         raise ValueError("Unsupported checkpoint schema_version")
-    if checkpoint["model_name"] != "ConnectivityCNN_v1" or checkpoint["class_order"] != ["TD", "ASD"]:
+    if checkpoint["model_name"] not in MODEL_SPECS or checkpoint["class_order"] != ["TD", "ASD"]:
         raise ValueError("Checkpoint model or class order conflicts with project contract")
+    if checkpoint["config"].get("model") != {"name": checkpoint["model_name"], **checkpoint["model_config"]}:
+        raise ValueError("Checkpoint model configuration disagrees with its recorded training config")
     if checkpoint["weights_sha256"] != weights_digest(checkpoint["model_state_dict"]):
         raise ValueError("Checkpoint weights digest mismatch")
     if checkpoint["checkpoint_id"] != checkpoint_identifier(
-            checkpoint["model_state_dict"], checkpoint["seed"], checkpoint["epoch"]):
+            checkpoint["model_state_dict"], checkpoint["seed"], checkpoint["epoch"], checkpoint["model_name"]):
         raise ValueError("Checkpoint identifier does not identify these weights")
     if checkpoint["scheduler_state_dict"] is not None:
         raise ValueError("v1 uses no scheduler; a scheduler requires a versioned extension")
@@ -66,7 +70,7 @@ def load_checkpoint(path):
 
 
 def model_from_checkpoint(checkpoint, device="cpu"):
-    model = ConnectivityCNN(**checkpoint["model_config"])
+    model = build_model(checkpoint["model_name"], checkpoint["model_config"])
     model.load_state_dict(checkpoint["model_state_dict"], strict=True)
     return model.to(device).eval()
 

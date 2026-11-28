@@ -1,0 +1,6 @@
+# User-authorized versioned architecture experiment; same Task 2 interfaces.
+extends: cnn_v1.yaml
+experiment_id: brainnetcnn_small_v1
+model:
+  name: BrainNetCNN_small_v1
+  dropout: 0.30

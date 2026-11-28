@@ -5,6 +5,7 @@ from pathlib import Path
 import math
 import re
 import yaml
+from .registry import MODEL_SPECS
 
 
 def _merge(base, extra):
@@ -56,8 +57,8 @@ def validate_config(cfg):
     if not isinstance(cfg["experiment_id"], str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", cfg["experiment_id"]):
         raise ValueError("experiment_id must be a simple filename-safe identifier")
     _keys(cfg["model"], ("name", "dropout"))
-    if cfg["model"]["name"] != "ConnectivityCNN_v1":
-        raise ValueError("Only the frozen ConnectivityCNN_v1 architecture is supported")
+    if cfg["model"]["name"] not in MODEL_SPECS:
+        raise ValueError(f"Only versioned architectures {sorted(MODEL_SPECS)} are supported")
     _number(cfg["model"]["dropout"], .20, .50, "dropout")
     t = cfg["training"]
     _keys(t, ("optimizer", "learning_rate", "weight_decay", "batch_size", "max_epochs",

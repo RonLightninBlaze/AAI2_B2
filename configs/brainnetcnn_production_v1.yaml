@@ -1,0 +1,23 @@
+# Full-run plan for the optional Task 5 BrainNetCNN experiment.
+# All paths are relative to the repository root; the main CNN config is unchanged.
+version: 1
+mode: production
+base_config: configs/brainnetcnn_small_v1.yaml
+release_dir: data/processed/connectivity_release_v1/keep
+# Fill these from the accepted Task 4 release; placeholders deliberately fail intake.
+release_sha256: null
+manifest_sha256: null
+output_dir: results/task5_brainnetcnn_v1
+seeds: [42, 43, 44, 45, 46]
+pilot_epochs: 2
+tuning_seed: 42
+candidates:
+  - id: baseline
+    learning_rate: 0.001
+    weight_decay: 0.0001
+    dropout: 0.30
+  - id: regularized
+    learning_rate: 0.0003
+    weight_decay: 0.001
+    dropout: 0.40
+export_splits: [validation, calibration, id_test, shift_test]

@@ -1,0 +1,9 @@
+# Preserve Kaggle's preinstalled PyTorch/CUDA build; notebook requires torch>=2.6.
+# Nilearn is unnecessary here: use the original cached Task 1 ROI files.
+numpy>=1.26,<3
+pandas>=2.0,<4
+PyYAML>=6,<7
+pytest>=8,<10
+matplotlib>=3.8,<4
+scikit-learn>=1.3,<2
+scipy>=1.11,<2

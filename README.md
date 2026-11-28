@@ -15,7 +15,7 @@ The accepted release uses the A1 age shift. A separate exploratory NYU held-out-
 
 `configs/` holds versioned settings, `experiments/` holds runnable experiment configurations, and `tests/` covers the audit, model, and evaluation. `report/` holds decisions and handoffs.
 
-The [model comparison handoff](report/model_comparison_handoff_v1.md) records the implemented CNN and L2 logistic-regression baseline, their completed synthetic comparison, commands for comparing them on the future real-data release, and a proposed BrainNetCNN experiment. BrainNetCNN is specified for later implementation; real-data model comparisons are still pending.
+The current branch develops the exploratory NYU site-holdout workflow while retaining the accepted A1 age-split results. It also includes the optional `BrainNetCNN_small_v1` Task 5 implementation and its reproducible pilot, validation-only search, configuration freeze, five-seed training and checked raw-logit export. The project's main setup remains `ConnectivityCNN_v1`. See the [model comparison handoff](report/model_comparison_handoff_v1.md), [Task 5 experiment handoff](report/task5_handoff_v1.md), and [Task 4 readiness](report/task4_readiness_v1.md).
 
 ## Setup
 
@@ -28,6 +28,36 @@ python -m pip install -r requirements.txt
 ```
 
 Training and model tests also require a CPU or GPU build of PyTorch. [Model setup](README_TASK2.md)
+
+### Task 5: BrainNetCNN training
+
+**For the new NYU held-out-site experiment, use [run_task5_task6_colab.ipynb](notebooks/run_task5_task6_colab.ipynb) in Colab.** It rebuilds the site-specific Task 4 candidate from the private ABIDE-I PCP AAL time series in mounted Drive, runs Task 5 on a GPU, and can run Task 6 from the resulting manifests and prediction CSVs in the same session. Task 6 is CPU-bound and small-data; Colab mainly avoids moving files and is not guaranteed to make that stage faster. The notebook defaults to a NONFINAL pilot. Five-seed production requires the team's external Task 4 acceptance record for both release variants; the notebook does not create that approval. This NYU analysis remains exploratory because NYU participants appeared in the earlier age-split experiment.
+
+**For the restricted Task 4 Drive release, open [run_brainnetcnn_colab.ipynb](notebooks/run_brainnetcnn_colab.ipynb) in Colab.** Use the Google account with Viewer access. Put a shortcut named `connectivity_release_v1` in My Drive, choose a GPU runtime, and run all cells. The notebook bundles the experiment code and verifies the ten files against the reviewed Pair A PR #1 inventory. Its default two-epoch pilot writes checkpoints and validation results to `My Drive/AAI2_BrainNetCNN/keep/pilot/run`. The production setting uses the existing five-seed runner after the team freezes the release. See the notebook’s last cell for the freeze record and resume settings.
+
+For Kaggle, use [notebooks/run_task5_kaggle.ipynb](notebooks/run_task5_kaggle.ipynb) from the `experiment/brainnetcnn-task5` GitHub branch and select a GPU. Both the Kaggle notebook and Colab transfer helper default to that branch. The notebook records the resolved commit and supports preparation, a two-epoch pilot, five-seed production, and saved-output resume. Here, “production” means the experiment's complete run on accepted data; it does not promote BrainNetCNN to the main project model. The local machine is only for editing and lightweight checks.
+
+Data access can be filled in later. Task 1 configured the ROI cache as `MyDrive/abide_data` and the audit as `MyDrive/AAI2_B2/data/processed/audit_table_v1.csv`. Use [the Colab transfer helper](notebooks/export_task1_drive_to_kaggle.ipynb) when access returns, then attach its checksummed archive as a private Kaggle input. The Kaggle notebook also accepts an existing sealed Task 4 release. [Storage evidence and transfer instructions](report/task4_readiness_v1.md)
+
+The [production plan](configs/brainnetcnn_production_v1.yaml) predeclares two validation-only candidates and seeds 42–46. Fill its release hashes only after Task 4 acceptance. The runner refuses unchecked releases, protects completed checkpoints and exports, and validates all predictions through the Task 3 schema without computing final-test metrics.
+
+The following commands are the notebook's underlying CLI, for the Kaggle runtime:
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m experiments.task5_production intake --config configs/brainnetcnn_production_v1.yaml
+python -m experiments.task5_production run --config configs/brainnetcnn_production_v1.yaml
+python -m experiments.task5_production verify --config configs/brainnetcnn_production_v1.yaml
+```
+
+For a complete fabricated systems exercise before real data are available, select `STAGE="synthetic"` in the Kaggle notebook. Equivalent runtime commands are:
+
+```bash
+python -m experiments.task5_production fixture --output results/task5_brainnetcnn_nonfinal_v1
+python -m experiments.task5_production run --config results/task5_brainnetcnn_nonfinal_v1/plan.yaml
+```
+
+Use a new fixture directory for a repeat. An unchanged `run` command resumes an interrupted package. The [handoff](report/task5_handoff_v1.md) maps all checkpoints, logs, learning curves, manifests and checksums for Pair B.
 
 ## Run the components
 
@@ -58,6 +88,8 @@ The command uses `data/processed/audit_table_v1.csv`, the shift and split rules 
 - `keep/` retains affected participants and fills the undefined correlation entries symmetrically with zero. The recorded flat ROI indices are one-based AAL column numbers.
 - `exclude/` filters participants with any flat ROI across all splits by default. Use `--exclude-scope train` to filter just the training set and keep the same validation, calibration, and test sets for both runs.
 - Both variants reuse one assignment generated by sorting participant IDs, shuffling within each diagnosis with the declared seed, and rounding split counts by largest remainder. Each variant includes its own saved matrices, split manifest, exclusions, and model config. The release metadata records the chosen exclusion scope, split counts, and hashes of the audit and split rules.
+
+New builds also contain `release_manifest_v1.json`, input/source checksum inventories, and matrix/post-QC gate evidence. Builds are NONFINAL by default. An actual external `--acceptance-record` JSON with separate dated `keep` and `exclude` Pair A/B/C sign-offs can mark a new release accepted after all checks pass. Existing releases are immutable; use a new version for acceptance/rebuilds. [Readiness and remaining evidence](report/task4_readiness_v1.md)
 
 Use the generated model configs to train from the saved datasets. Their release IDs and run IDs also identify the corresponding checkpoints.
 
