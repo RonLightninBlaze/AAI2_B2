@@ -1,0 +1,30 @@
+# NYU site holdout over participants available in the accepted A1 connectivity release.
+# This inherits A1's age restriction; it is not a full-age ABIDE-I cohort.
+version: 1
+source:
+  dataset: ABIDE-I-PCP
+  pipeline: cpac
+  strategy: filt_noglobal
+  derivative: rois_aal
+  quality_checked: true
+labels:
+  source_dx_group:
+    1: ASD
+    2: TD
+  project_labels:
+    0: TD
+    1: ASD
+shift:
+  type: site
+  rule: SITE_ID == 'NYU'
+  id_rule: SITE_ID != 'NYU'
+  site_id: NYU
+  decision_basis: metadata_only_within_source_release
+id_split:
+  fractions: {train: 0.60, validation: 0.15, calibration: 0.10, id_test: 0.15}
+  stratify_by: diagnosis
+  seed: 20261031
+prohibitions:
+  - no_test_tuning
+  - no_shift_test_tuning
+  - no_temperature_fit_outside_calibration

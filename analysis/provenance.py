@@ -539,6 +539,18 @@ def reconcile_inputs(
             )
 
     protocol_flags: list[str] = []
+    release_provenance = release_manifest.get("provenance", {})
+    if isinstance(release_provenance, dict):
+        if release_provenance.get("post_hoc_site_selection") is True:
+            protocol_flags.append(
+                "The site holdout is post-hoc because the held-out site appeared in the earlier age-split experiment; interpret results as exploratory."
+            )
+        source_age_design = release_provenance.get("source_age_design")
+        if isinstance(source_age_design, str) and source_age_design:
+            protocol_flags.append(
+                "The site analysis inherits the source connectivity release's age restriction "
+                f"({source_age_design}); it does not cover participants omitted from that release."
+            )
     selection_splits = run_manifest.get("selection_splits")
     if selection_splits is None:
         protocol_flags.append(

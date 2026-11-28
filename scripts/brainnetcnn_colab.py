@@ -1,5 +1,6 @@
 """Read Pair A's private Drive handoff and run Task 5 from a local Colab runtime."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -21,7 +22,10 @@ VARIANT_FILES = ("connectivity.npz", "split_manifest_v1.csv", "exclusions_v1.csv
 
 def verify_submission(source):
     """Check the mounted folder against the reference distributed with the notebook."""
-    if sha256_file(REFERENCE) != REFERENCE_SHA256:
+    # Git may materialize this text file with CRLF on Windows; authenticate its
+    # canonical repository bytes so the same reviewed reference works cross-platform.
+    reference_bytes = REFERENCE.read_bytes().replace(b"\r\n", b"\n")
+    if hashlib.sha256(reference_bytes).hexdigest() != REFERENCE_SHA256:
         raise ValueError("The bundled reference differs from the reviewed Task 4 manifest.")
     manifest = json.loads(REFERENCE.read_text())
     expected = {"release_info_v1.json", "roi_qc_v1.csv"}

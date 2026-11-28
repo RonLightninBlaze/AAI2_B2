@@ -193,6 +193,32 @@ def test_production_scope_rejects_nonaccepted_release(tmp_path):
         reconcile_fixture(predictions, manifest, run_manifest, entries, release_path=release_path)
 
 
+def test_site_release_source_limits_are_reported_as_protocol_flags(tmp_path):
+    run_manifest, entries = read_task5_run_manifest(RUN_MANIFEST)
+    predictions = read_predictions(entries, None)
+    manifest = read_split_manifest(MANIFEST)
+    run_manifest["scope"] = "production"
+    release_payload = json.loads(RELEASE_MANIFEST.read_text(encoding="utf-8"))
+    release_payload.update(kind="abide", status="ACCEPTED")
+    release_payload["acceptance"] = {
+        "record": "fixture only", "date": "2026-01-01",
+        "pair_a": "A", "pair_b": "B", "pair_c": "C",
+    }
+    release_payload["qc"] = {"post_qc_gate_failures": []}
+    release_payload["provenance"] = {
+        "post_hoc_site_selection": True,
+        "source_age_design": "A1; ages below 12 and ages 12 through 25 only",
+    }
+    release_path = tmp_path / "site_release_manifest.json"
+    release_path.write_text(json.dumps(release_payload), encoding="utf-8")
+    run_manifest["data_release_sha256"] = sha256_file(release_path)
+
+    result = reconcile_fixture(predictions, manifest, run_manifest, entries, release_path=release_path)
+    assert any("post-hoc" in flag for flag in result["protocol_flags"])
+    assert any("ages below 12 and ages 12 through 25 only" in flag
+               for flag in result["protocol_flags"])
+
+
 def test_prediction_overrides_are_checked_against_seed_hashes(tmp_path):
     _, entries = read_task5_run_manifest(RUN_MANIFEST)
     original = entries[0]["prediction_path"]
