@@ -8,7 +8,11 @@ The Task 5 implementation covers release intake, a NONFINAL pilot, validation-on
 
 The five-seed fabricated exercise is available in the Kaggle notebook's `synthetic` stage; it has not been completed as a retained experiment in this session. Its learning checks validate software; they cannot establish ASD performance, clinical generalization, architecture superiority, or meaningful OOD detection. No Task 6 temperature fitting, ECE, OOD scores or final-test accuracy is performed by the runner.
 
-## Primary execution: Kaggle notebook
+## Colab with Pair A’s Task 4 handoff
+
+The [portable Colab notebook](../notebooks/run_brainnetcnn_colab.ipynb) reads the restricted release through the signed-in user's Google Drive. It contains model commit `a8d4f54` and the aggregate reference manifest from Pair A PR #1 at `a9560b3`. The [adapter](../scripts/brainnetcnn_colab.py) verifies all ten file hashes, stages the selected variant in runtime-local storage, and saves the plan, source fingerprints and training state in the user's separate Drive output folder. Start with the validation-only pilot. For production supply the team's dated decision for these release bytes, using the format documented in the notebook. Reconnect with the same paths and settings to resume. Regenerate the portable notebook with `python -m scripts.build_brainnetcnn_colab` when updating its adapter or pinned sources.
+
+## Kaggle notebook
 
 Use [notebooks/run_task5_kaggle.ipynb](../notebooks/run_task5_kaggle.ipynb) from the [experiment branch](https://github.com/RonLightninBlaze/AAI2_B2/tree/experiment/brainnetcnn-task5). The main computation belongs on Kaggle. Import that branch's notebook into Kaggle from GitHub (or upload the notebook file). Both notebooks default `REPO_REF` to `experiment/brainnetcnn-task5`; the Kaggle bootstrap checks out its Python modules, records the resolved commit and reuses that exact commit when restoring a run. A commit hash may replace the branch reference for a new pinned run. No Kaggle execution has been performed in this session.
 
