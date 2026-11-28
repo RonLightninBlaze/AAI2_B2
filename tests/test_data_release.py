@@ -80,9 +80,8 @@ def test_release_was_built_from_the_current_inputs():
 
 @pytest.mark.skipif(not MANIFEST.exists(), reason="run python -m src.release_qc report first")
 def test_files_match_the_release_manifest():
-    man = json.loads(MANIFEST.read_text())
-    for rel, meta in man["files"].items():
-        assert Q.sha256(RELEASE / rel) == meta["sha256"], f"{rel} changed after the manifest was written"
+    # same rules as `python -m src.release_qc verify`: exact 10-file inventory, all checks passed, hashes match
+    assert Q.verify(RELEASE, MANIFEST) == 0
 
 
 def test_pair_b_loader_accepts_both_variants():
