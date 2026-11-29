@@ -1,0 +1,33 @@
+experiment_id: cnn_v1
+model:
+  name: ConnectivityCNN_v1
+  dropout: 0.3
+training:
+  optimizer: AdamW
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  batch_size: 32
+  max_epochs: 100
+  early_stopping_patience: 10
+  early_stopping_min_delta: 0.0001
+  monitor: val_loss
+  class_weights: null
+reproducibility:
+  seed: 41
+output:
+  checkpoint_dir: results/checkpoints
+  prediction_dir: results/predictions
+data:
+  source: synthetic
+  release: synthetic_connectivity_v1
+  synthetic:
+    seed: 2026
+    train_samples: 64
+    validation_samples: 32
+    signal: 1.5
+    noise_std: 0.15
+  missing_metadata: {}
+runtime:
+  device: auto
+  num_workers: 0
+  num_threads: 2

@@ -1,0 +1,2 @@
+epoch,train_loss,train_accuracy,val_loss,val_balanced_accuracy,val_accuracy,learning_rate,seed,checkpoint_id,accepted_as_best,best_epoch,bad_epochs
+1,0.6915745437145233,0.5,0.681570827960968,0.5,0.5,0.001,42,ConnectivityCNN_v1_seed42_epoch001_f8ed3367e58f,True,1,0
