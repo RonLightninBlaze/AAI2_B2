@@ -143,8 +143,56 @@ def make_synthetic_bundle(seed=2026, train_samples=64, validation_samples=32,
                              "diagnosis": CLASS_ORDER[int(y[i])], "split": split})
     return ConnectivityBundle(np.concatenate(matrices), np.concatenate(labels), metadata, release)
 
-
 def load_npz_bundle(npz_path, manifest_path, release, missing_metadata=None):
+    """Storage adapter v1: NPZ X/y/subject_id + manifest CSV, joined by ID.
+
+    IDs must be strings, never numeric/object-pickled arrays. Manifest row order
+    is authoritative for output; NPZ rows can be in any order. No new splits.
+    """
+    with np.load(npz_path, allow_pickle=False) as arrays:
+        if not {"X", "y", "subject_id"}.issubset(arrays.files):
+            raise ValueError("NPZ must contain X, y, subject_id")
+        X, y, ids = arrays["X"], arrays["y"], arrays["subject_id"]
+    if ids.ndim != 1 or ids.dtype.kind not in "US":
+        raise ValueError("NPZ subject_id must be a 1D Unicode or byte-string array")
+    ids = [v.decode("utf-8") if isinstance(v, bytes) else str(v) for v in ids.tolist()]
+    if len(set(ids)) != len(ids) or any(not sid.strip() for sid in ids):
+        raise ValueError("Duplicate or empty NPZ subject_id")
+    if X.shape[0] != len(ids) or y.shape != (len(ids),):
+        raise ValueError("NPZ arrays have different participant counts")
+    with Path(manifest_path).open(newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        if not set(METADATA_FIELDS).issubset(reader.fieldnames or []):
+            raise ValueError(f"Manifest requires {METADATA_FIELDS}")
+        rows = [{field: row[field] for field in METADATA_FIELDS} for row in reader]
+    manifest_ids = [r["subject_id"] for r in rows]
+    if len(set(manifest_ids)) != len(manifest_ids) or set(manifest_ids) != set(ids):
+        raise ValueError("Manifest IDs must be unique and exactly match NPZ IDs")
+    
+    lookup = {sid: i for i, sid in enumerate(ids)}
+    order = [lookup[sid] for sid in manifest_ids]
+    X, y = X[order], y[order]
+    ids = manifest_ids
+
+    # Silent-region exclusion: drop subjects with NaNs or zero-variance rows/columns
+    keep_indices = []
+    dropped_ids = []
+    for i in range(len(X)):
+        mat = X[i, 0] if X.ndim == 4 else X[i]
+        if not np.isfinite(mat).all() or np.any(np.ptp(mat, axis=1) == 0) or np.any(np.ptp(mat, axis=0) == 0):
+            dropped_ids.append(ids[i])
+            continue
+        keep_indices.append(i)
+
+    if dropped_ids:
+        print(f"Silent-region exclusion: dropped {len(dropped_ids)} subjects: {dropped_ids}")
+
+    X = X[keep_indices]
+    y = y[keep_indices]
+    rows = [rows[i] for i in keep_indices]
+
+    return ConnectivityBundle(X, y, rows, release, missing_metadata)
+#def load_npz_bundle(npz_path, manifest_path, release, missing_metadata=None):
     """Storage adapter v1: NPZ X/y/subject_id + manifest CSV, joined by ID.
 
     IDs must be strings, never numeric/object-pickled arrays. Manifest row order
