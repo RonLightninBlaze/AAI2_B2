@@ -1,4 +1,4 @@
-"""Task 5: intake, NONFINAL pilot, validation-only selection, freeze and seed runs.
+"""Task 5: intake, pilot, validation-only selection, freeze and seed runs.
 
 Run from the repository root. No calibration or final-test metrics are computed.
 Every output package is private/local; only explicitly fabricated fixtures may
@@ -91,14 +91,14 @@ def load_plan(path):
             "candidates", "export_splits"}
     if not isinstance(plan, dict) or set(plan) != keys or plan["version"] != 1:
         raise ValueError("Expected the exact Task 5 v1 plan schema")
-    if plan["mode"] not in {"production", "NONFINAL"}:
-        raise ValueError("mode must be production or NONFINAL")
+    if plan["mode"] not in {"production", "exploratory", "NONFINAL"}:
+        raise ValueError("mode must be production, exploratory or NONFINAL")
     seeds = plan["seeds"]
     if not isinstance(seeds, list) or not seeds or any(
             type(s) is not int or not 0 <= s < 2**32 for s in seeds) or len(set(seeds)) != len(seeds):
         raise ValueError("Seeds must be distinct nonnegative 32-bit integers")
-    if plan["mode"] == "production" and len(seeds) < 3:
-        raise ValueError("Production requires at least three predeclared seeds")
+    if plan["mode"] in {"production", "exploratory"} and len(seeds) < 3:
+        raise ValueError("Full runs require at least three predeclared seeds")
     if type(plan["tuning_seed"]) is not int or not 0 <= plan["tuning_seed"] < 2**32:
         raise ValueError("Invalid tuning seed")
     if type(plan["pilot_epochs"]) is not int or plan["pilot_epochs"] not in (1, 2):
@@ -136,10 +136,16 @@ def load_plan(path):
 
 def intake(plan):
     """Checks all release bytes/metadata; performs no fitting or outcome scoring."""
-    return validate_release(
+    release = validate_release(
         plan["release_dir"], expected_release_sha256=plan["release_sha256"],
         expected_manifest_sha256=plan["manifest_sha256"],
         require_accepted=plan["mode"] == "production")
+    if plan["mode"] == "exploratory":
+        if release["kind"] != "abide" or release["status"] != "NONFINAL":
+            raise ValueError("Exploratory runs require a NONFINAL real ABIDE Task 4 release.")
+        if release["post_qc_gate_failures"]:
+            raise ValueError("Exploratory runs require passing technical post-QC gates.")
+    return release
 
 
 def config_for(plan, base, release, candidate, phase, seed):
@@ -295,7 +301,7 @@ def run_plan(path):
     if (root / "package_checksums.json").exists():
         verify_package(path)
         return {"output_dir": str(root), "scope": plan["mode"], "completed_seeds": plan["seeds"],
-                "real_data_task5_complete": plan["mode"] == "production"}
+                "real_data_task5_complete": plan["mode"] in {"production", "exploratory"}}
     declaration = {"plan": plan, "base_config": base, "model_source_sha256": implementation_digest(),
                    "runner_sha256": sha256(__file__), "release_sha256": release["release_sha256"]}
     digest = object_hash(declaration)
@@ -422,7 +428,7 @@ def run_plan(path):
         raise RuntimeError(f"{len(failures)} seed(s) failed; see run_manifest_v1.csv. Retry the unchanged plan to resume.")
     verify_package(path)
     return {"output_dir": str(root), "scope": plan["mode"], "completed_seeds": plan["seeds"],
-            "real_data_task5_complete": plan["mode"] == "production"}
+            "real_data_task5_complete": plan["mode"] in {"production", "exploratory"}}
 
 
 def write_diagnostics(root, plan, frozen, rows, failures, bundle):

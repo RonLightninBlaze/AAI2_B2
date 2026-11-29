@@ -69,7 +69,8 @@ def test_nyu_task5_task6_colab_notebook_is_valid_and_guarded():
             assert cell["outputs"] == [] and cell["execution_count"] is None
     combined = "\n".join(sources)
     for contract in (
-        "pair-b-task-6-nyu-site-shift", "SOURCE_RELEASE_DIR", "site_id"):
+        "pair-b-task-6-nyu-site-shift", "SOURCE_RELEASE_DIR", "site_id", "exploratory",
+        "RUN_TASK6_AFTER_FULL_TASK5"):
         assert contract in combined
     assert "--acceptance-record" in combined
     assert "scripts.run_final_analysis" in combined
@@ -81,3 +82,5 @@ def test_nyu_task5_task6_colab_notebook_is_valid_and_guarded():
     assert "DRIVE_BASE.mkdir(parents=True, exist_ok=True)" in combined
     assert "raw AAL time series are not required" in combined
     assert "omits participants over 25" in combined
+    assert "import yaml" in combined
+    assert "sys.path.insert(0, str(REPO.resolve()))" in combined

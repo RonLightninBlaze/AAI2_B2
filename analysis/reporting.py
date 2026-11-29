@@ -108,15 +108,15 @@ def write_reports(
 
 **Scope:** {reconciliation['scope']}
 
-This final analysis applies the frozen Task 3 evaluation protocol to the exported Task 5 logits. It validates
-participant provenance against the accepted Task 4 release manifest and split manifest, reports per-seed results before any
+This Task 6 analysis applies the frozen Task 3 evaluation protocol to the exported Task 5 logits. It validates
+participant provenance against the Task 4 release manifest and split manifest, reports per-seed results before any
 aggregate, and keeps calibration as a separate question from MSP rank-based detection.
 
 ## Inputs and fingerprints
 
 - Evaluation config: `{relative_path(config_path)}` (SHA-256 `{config_hash}`)
 - Split manifest: `{relative_path(manifest_path)}` (SHA-256 `{manifest_hash}`)
-- Accepted Task 4 release manifest: `{reconciliation['release_manifest_path']}` (SHA-256 `{reconciliation['release_manifest_sha256']}`)
+- Task 4 release manifest: `{reconciliation['release_manifest_path']}` (SHA-256 `{reconciliation['release_manifest_sha256']}`)
 - Prediction manifest: `{relative_path(run_manifest_path)}`
 - Data release identifier: `{data_release}`
 - Data release hash: `{release_hash}`
@@ -217,17 +217,22 @@ mechanism.
     ]]
 
     warnings = ""
-    if reconciliation["scope"] != "production":
+    if reconciliation["scope"] == "synthetic_fixture_only_not_real_ABIDE_results":
         warnings = (
             f"\n**Result scope warning:** this run is labelled `{reconciliation['scope']}`; "
             "do not report these numbers as real ABIDE results.\n"
+        )
+    elif reconciliation["scope"] == "exploratory":
+        warnings = (
+            "\n**Result scope warning:** these are exploratory results from a NONFINAL ABIDE release; "
+            "formal Task 4 acceptance is pending, so present them as exploratory rather than confirmatory production results.\n"
         )
     interpretation = f"""# Final results interpretation (v1)
 
 **Scope:** {reconciliation['scope']}
 {warnings}
 This report answers four computational questions: known-population classification reliability,
-whether MSP ranks model errors, whether the same score separates the accepted shifted population,
+whether MSP ranks model errors, whether the same score separates the shifted population,
 and whether calibration changes after temperature scaling. It makes no medical or mechanistic
 claim. Undefined metrics are retained as `NA` with reasons in `metrics_per_seed_v1.csv`.
 
@@ -255,7 +260,7 @@ raw MSP at T=1 and do not select an operating point.
 
 ## Shifted-population detection
 
-`id_test` is negative and the accepted `shift_test` population is positive; score is `1 - MSP`.
+`id_test` is negative and the `shift_test` population is positive; score is `1 - MSP`.
 The shifted participants keep the same two diagnostic classes. The TD-only and ASD-only rows
 expose class-composition effects rather than defining a new detector.
 

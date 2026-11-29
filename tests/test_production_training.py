@@ -54,9 +54,34 @@ def test_nonfinal_cannot_be_used_as_accepted_release(tiny_plan):
         intake(plan)
 
 
+def test_exploratory_mode_accepts_nonfinal_abide_without_signoff(tiny_plan, monkeypatch):
+    saved = yaml.safe_load(tiny_plan.read_text())
+    saved["mode"] = "exploratory"
+    tiny_plan.write_text(yaml.safe_dump(saved))
+    plan, _ = load_plan(tiny_plan)
+    release = {"status": "NONFINAL", "kind": "abide", "post_qc_gate_failures": []}
+    monkeypatch.setattr("experiments.task5_production.validate_release", lambda *args, **kwargs: release)
+    assert intake(plan) == release
+
+    failed_release = {**release, "post_qc_gate_failures": ["sample-size gate"]}
+    monkeypatch.setattr("experiments.task5_production.validate_release", lambda *args, **kwargs: failed_release)
+    with pytest.raises(ValueError, match="passing technical post-QC gates"):
+        intake(plan)
+
+
+def test_exploratory_mode_rejects_synthetic_fixture_as_real_data(tiny_plan, monkeypatch):
+    plan, _ = load_plan(tiny_plan)
+    plan["mode"] = "exploratory"
+    release = {"status": "NONFINAL", "kind": "synthetic", "post_qc_gate_failures": []}
+    monkeypatch.setattr("experiments.task5_production.validate_release", lambda *args, **kwargs: release)
+    with pytest.raises(ValueError, match="NONFINAL real ABIDE"):
+        intake(plan)
+
+
 @pytest.mark.parametrize("change", [
     {"seeds": [11, 11, 23]}, {"export_splits": ["validation", "id_test"]},
     {"mode": "production", "seeds": [11, 23]},
+    {"mode": "exploratory", "seeds": [11, 23]},
     {"candidates": [{"id": "illegal", "learning_rate": .001, "weight_decay": .0001,
                      "dropout": .3, "test_score": .9}]},
 ])

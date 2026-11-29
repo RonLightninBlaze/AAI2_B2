@@ -193,6 +193,71 @@ def test_production_scope_rejects_nonaccepted_release(tmp_path):
         reconcile_fixture(predictions, manifest, run_manifest, entries, release_path=release_path)
 
 
+def test_exploratory_scope_accepts_nonfinal_abide_and_labels_reports(tmp_path):
+    site_manifest = pd.read_csv(MANIFEST)
+    shift_rows = site_manifest["split"].eq("shift_test")
+    site_manifest["site_id"] = "OTHER"
+    site_manifest.loc[shift_rows, "site_id"] = "NYU"
+    site_manifest_path = tmp_path / "site_split_manifest.csv"
+    site_manifest.to_csv(site_manifest_path, index=False)
+    split_hash = sha256_file(site_manifest_path)
+
+    release_payload = json.loads(RELEASE_MANIFEST.read_text(encoding="utf-8"))
+    release_payload.update(kind="abide", status="NONFINAL")
+    release_payload["acceptance"] = None
+    release_payload["artifacts"]["split_manifest_v1.csv"] = split_hash
+    release_payload["protocol"] = {
+        "site_shift": {"site_id": "NYU"},
+        "gate": {"shift_min_per_class": 1, "id_min_per_class": 1},
+    }
+    release_payload["qc"] = {"post_qc_gate_failures": []}
+    release_payload["provenance"] = {
+        "post_hoc_site_selection": True,
+        "source_age_design": "A1; ages below 12 and ages 12 through 25 only",
+    }
+    release_path = tmp_path / "nonfinal_abide_release_manifest.json"
+    release_path.write_text(json.dumps(release_payload), encoding="utf-8")
+
+    run_manifest = json.loads(RUN_MANIFEST.read_text(encoding="utf-8"))
+    run_manifest["scope"] = "exploratory"
+    run_manifest["data_release_sha256"] = sha256_file(release_path)
+    run_manifest["split_manifest_sha256"] = split_hash
+    for entry in run_manifest["seeds"]:
+        entry["prediction_file"] = str(FIXTURES / "synthetic_final_analysis_predictions_v1.csv")
+    run_path = tmp_path / "exploratory_run_manifest.json"
+    run_path.write_text(json.dumps(run_manifest), encoding="utf-8")
+
+    args = make_args(tmp_path / "outputs")
+    args.manifest = site_manifest_path
+    args.release_manifest = release_path
+    args.run_manifest = run_path
+    result = run(args)
+    assert result["scope"] == "exploratory"
+    report = (tmp_path / "outputs/report/final_results_interpretation_v1.md").read_text(encoding="utf-8")
+    assert "exploratory results from a NONFINAL ABIDE release" in report
+    assert "formal Task 4 acceptance is pending" in report
+    assert "do not report these numbers as real ABIDE results" not in report
+    notes = (tmp_path / "outputs/report/analysis_notes_v1.md").read_text(encoding="utf-8")
+    assert "Task 4 release manifest" in notes
+    assert "accepted Task 4 release manifest" not in notes
+
+
+def test_exploratory_scope_rejects_failed_release_gates(tmp_path):
+    run_manifest, entries = read_task5_run_manifest(RUN_MANIFEST)
+    predictions = read_predictions(entries, None)
+    manifest = read_split_manifest(MANIFEST)
+    run_manifest["scope"] = "exploratory"
+    release_payload = json.loads(RELEASE_MANIFEST.read_text(encoding="utf-8"))
+    release_payload.update(kind="abide", status="NONFINAL")
+    release_payload["protocol"] = {"site_shift": {"site_id": "NYU"}, "gate": {}}
+    release_payload["qc"] = {"post_qc_gate_failures": ["shift_min_per_class:TD"]}
+    release_path = tmp_path / "failed_nonfinal_release_manifest.json"
+    release_path.write_text(json.dumps(release_payload), encoding="utf-8")
+    run_manifest["data_release_sha256"] = sha256_file(release_path)
+    with pytest.raises(ValueError, match="failed post-QC gates"):
+        reconcile_fixture(predictions, manifest, run_manifest, entries, release_path=release_path)
+
+
 def test_site_release_source_limits_are_reported_as_protocol_flags(tmp_path):
     run_manifest, entries = read_task5_run_manifest(RUN_MANIFEST)
     predictions = read_predictions(entries, None)

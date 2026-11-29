@@ -166,7 +166,7 @@ def read_task5_run_manifest(
 def _read_task5_csv_run_manifest(
     path: Path, *, base_dir: Path | None = None
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Adapt Task 5's v1 production CSV manifest to the Task 6 input contract.
+    """Adapt Task 5's v1 full-run CSV manifest to the Task 6 input contract.
 
     Task 5 records one run per row and stores predictions under
     ``predictions/predictions_seed{seed}.csv`` beside this manifest.  The
@@ -424,12 +424,13 @@ def reconcile_inputs(
     scope = run_manifest.get("scope")
     allowed_scopes = {
         "production",
+        "exploratory",
         "synthetic_fixture_only_not_real_ABIDE_results",
     }
     if not isinstance(scope, str) or scope not in allowed_scopes:
         raise ValueError(
-            "Task 5 run manifest must declare scope as 'production' or the canonical "
-            "synthetic-fixture scope."
+            "Task 5 run manifest must declare scope as 'production', 'exploratory' or the "
+            "canonical synthetic-fixture scope."
         )
 
     expected_release_hash = run_manifest.get("data_release_sha256")
@@ -461,6 +462,35 @@ def reconcile_inputs(
             raise ValueError("Task 4 release manifest is missing post-QC gate results.")
         if release_manifest["qc"]["post_qc_gate_failures"]:
             raise ValueError("Accepted Task 4 release records failed post-QC gates.")
+    elif scope == "exploratory":
+        protocol = release_manifest.get("protocol", {})
+        site_shift = protocol.get("site_shift") if isinstance(protocol, dict) else None
+        gate = protocol.get("gate") if isinstance(protocol, dict) else None
+        if (status != "NONFINAL" or release_manifest["kind"] != "abide"
+                or not isinstance(site_shift, dict)
+                or not isinstance(site_shift.get("site_id"), str)
+                or not site_shift["site_id"].strip()
+                or not isinstance(gate, dict)):
+            raise ValueError(
+                "Exploratory analysis requires a NONFINAL ABIDE release with a frozen site-shift rule."
+            )
+        if "post_qc_gate_failures" not in release_manifest["qc"]:
+            raise ValueError("Exploratory Task 4 release is missing post-QC gate results.")
+        if release_manifest["qc"]["post_qc_gate_failures"]:
+            raise ValueError("Exploratory Task 4 release records failed post-QC gates.")
+        gate_fields = ("shift_min_per_class", "id_min_per_class")
+        if any(type(gate.get(key)) is not int or gate[key] <= 0 for key in gate_fields):
+            raise ValueError("Exploratory site release needs positive shift and ID sample-size gates.")
+        held_out_site = manifest["site_id"].astype(str).eq(site_shift["site_id"]).to_numpy()
+        shift_rows = manifest["split"].astype(str).eq("shift_test").to_numpy()
+        if not np.array_equal(held_out_site, shift_rows):
+            raise ValueError("Exploratory split manifest does not match its held-out site rule.")
+        for diagnosis in DIAGNOSIS_TO_LABEL:
+            diagnosis_rows = manifest["diagnosis"].astype(str).eq(diagnosis).to_numpy()
+            shift_count = int((shift_rows & diagnosis_rows).sum())
+            id_count = int((~shift_rows & diagnosis_rows).sum())
+            if shift_count < gate["shift_min_per_class"] or id_count < gate["id_min_per_class"]:
+                raise ValueError("Exploratory split manifest fails its declared site sample-size gates.")
     elif release_manifest["kind"] != "synthetic" or status not in {"NONFINAL", "SYNTHETIC"}:
         raise ValueError("Synthetic analysis requires a NONFINAL synthetic Task 4 release manifest.")
 
@@ -539,6 +569,10 @@ def reconcile_inputs(
             )
 
     protocol_flags: list[str] = []
+    if scope == "exploratory":
+        protocol_flags.append(
+            "Exploratory analysis uses a NONFINAL ABIDE Task 4 site release without formal Pair A/B/C acceptance."
+        )
     release_provenance = release_manifest.get("provenance", {})
     if isinstance(release_provenance, dict):
         if release_provenance.get("post_hoc_site_selection") is True:

@@ -17,7 +17,7 @@ def main() -> None:
     )
     parser.add_argument("--manifest", type=Path, required=True, help="Frozen split manifest CSV")
     parser.add_argument("--release-manifest", type=Path, required=True,
-                        help="Accepted Task 4 release_manifest_v1.json for this split manifest")
+                        help="Task 4 release_manifest_v1.json for this split manifest")
     parser.add_argument("--run-manifest", type=Path, required=True,
                         help="Task 5 seed/checkpoint manifest JSON or run_manifest_v1.csv")
     parser.add_argument("--predictions", type=Path, nargs="*", default=None,
@@ -32,9 +32,9 @@ def main() -> None:
     parser.add_argument("--allow-reduced-resamples", action="store_true",
                         help="Explicitly permit a reduced resample count for smoke checks")
     parser.add_argument("--min-seeds", type=int, default=3,
-                        help="Minimum independent production seeds required")
+                        help="Minimum independent full-run seeds required")
     parser.add_argument("--overwrite", action="store_true",
-                        help="Overwrite existing final-analysis outputs")
+                        help="Overwrite existing Task 6 outputs")
     args = parser.parse_args()
     try:
         summary = run(args)
