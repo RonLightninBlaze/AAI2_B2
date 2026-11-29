@@ -18,3 +18,6 @@ notes.md
 *.pdf
 /AAI2_B2-pair-a-task1.zip
 *.code-workspace
+!results/predictions/
+!results/predictions/*.csv
+!results/checkpoints/**/training_log.csv
