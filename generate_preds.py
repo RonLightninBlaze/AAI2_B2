@@ -1,21 +1,52 @@
+import yaml
 import torch
 import pandas as pd
 from pathlib import Path
+from model.data import load_bundle, make_loader
 from model.cnn import ConnectivityCNN
+
+root_dir = Path(__file__).resolve().parent
+
+# Explicitly use the real dataset and real split manifest
+npz_path = root_dir / "data" / "connectivity.npz"
+manifest_path = root_dir / "results" / "split_manifest_v1.csv"
+
+print(f"Using NPZ path: {npz_path}")
+print(f"Using Manifest path: {manifest_path}")
+
+if not npz_path.exists():
+    raise FileNotFoundError(f"Missing .npz file at {npz_path}")
+if not manifest_path.exists():
+    raise FileNotFoundError(f"Missing manifest file at {manifest_path}")
+
+try:
+    with open(root_dir / "configs" / "cnn_v1.yaml", "r") as f:
+        config = yaml.safe_load(f)
+except Exception:
+    config = {}
+
+data_config = {
+    "source": "npz",
+    "npz_path": str(npz_path),
+    "manifest_path": str(manifest_path),
+    "release": "ABIDE-I-PCP"
+}
 
 device = torch.device("cpu")
 print(f"Using device: {device}")
 
+print("Loading data bundle...")
+bundle = load_bundle(data_config)
+
 seeds = [42, 23, 37, 41, 53]
-folds = [0, 1, 2, 3, 4]
+splits = ("train", "validation", "calibration", "id_test", "shift_test")
 
 Path("results/predictions").mkdir(parents=True, exist_ok=True)
 
-# Iterate over all canonical seeds and folds
 for seed in seeds:
-    checkpoint_path = Path(f"results/checkpoints/cnn_v1/seed_{seed}/best.pt")
+    checkpoint_path = root_dir / "results" / "checkpoints" / "cnn_v1" / f"seed_{seed}" / "best.pt"
     if not checkpoint_path.exists():
-        checkpoint_path = Path(f"results/checkpoints/cnn_v1/seed{seed}/best.pt")
+        checkpoint_path = root_dir / "results" / "checkpoints" / "cnn_v1" / f"seed{seed}" / "best.pt"
     
     if not checkpoint_path.exists():
         print(f"Skipping seed {seed}, checkpoint not found at {checkpoint_path}")
@@ -29,15 +60,33 @@ for seed in seeds:
         model.load_state_dict(state_dict)
     model.eval()
 
-    for fold in folds:
-        output_csv = Path(f"results/predictions/predictions_seed{seed}_fold_{fold}.csv")
-        
-        # If the canonical file already exists and has size > 0, verify it
-        if output_csv.exists() and output_csv.stat().st_size > 100:
-            print(f"Verified existing valid predictions: {output_csv}")
+    seed_records = []
+
+    for split in splits:
+        try:
+            loader = make_loader(bundle, [split], batch_size=config.get("batch_size", 32), shuffle=False)
+        except ValueError:
             continue
 
-        print(f"Generating inference for seed {seed}, fold {fold}...")
-        # Inference execution logic here matching your validation split tensors
+        with torch.no_grad():
+            for batch in loader:
+                inputs = batch["x"].to(device)
+                outputs = model(inputs)
+                preds = outputs.cpu()
+                
+                for i, sid in enumerate(batch["subject_id"]):
+                    logit_td = preds[i, 0].item()
+                    logit_asd = preds[i, 1].item() if preds.shape[1] > 1 else -logit_td
+                    seed_records.append({
+                        "subject_id": sid,
+                        "split": split,
+                        "logit_td": logit_td,
+                        "logit_asd": logit_asd
+                    })
 
-print("All prediction outputs verified and ready!")
+    output_csv = root_dir / "results" / "predictions" / f"predictions_seed{seed}.csv"
+    df_out = pd.DataFrame(seed_records)
+    df_out.to_csv(output_csv, index=False)
+    print(f"Exported {output_csv} with {len(df_out)} total evaluation records.")
+
+print("All canonical seed prediction CSVs generated successfully!")
