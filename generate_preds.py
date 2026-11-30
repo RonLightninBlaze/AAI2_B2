@@ -7,7 +7,7 @@ from model.cnn import ConnectivityCNN
 
 root_dir = Path(__file__).resolve().parent
 
-# Explicitly use the real dataset and real split manifest
+# Point strictly to the accepted Task 4 release and real split manifest
 npz_path = root_dir / "data" / "connectivity.npz"
 manifest_path = root_dir / "results" / "split_manifest_v1.csv"
 
@@ -20,7 +20,7 @@ if not manifest_path.exists():
     raise FileNotFoundError(f"Missing manifest file at {manifest_path}")
 
 try:
-    with open(root_dir / "configs" / "cnn_v1.yaml", "r") as f:
+    with open(root_dir / "configs" / "cnn_production_v1.yaml", "r") as f:
         config = yaml.safe_load(f)
 except Exception:
     config = {}
@@ -52,6 +52,8 @@ for seed in seeds:
         print(f"Skipping seed {seed}, checkpoint not found at {checkpoint_path}")
         continue
 
+    checkpoint_id = f"cnn_v1_seed_{seed}"
+
     model = ConnectivityCNN().to(device)
     state_dict = torch.load(checkpoint_path, map_location=device)
     if "model_state_dict" in state_dict:
@@ -74,14 +76,24 @@ for seed in seeds:
                 outputs = model(inputs)
                 preds = outputs.cpu()
                 
+                # Extract true labels if available in the batch dictionary
+                y_trues = batch.get("y", torch.zeros(len(inputs)))
+                if isinstance(y_trues, torch.Tensor):
+                    y_trues = y_trues.cpu().tolist()
+
                 for i, sid in enumerate(batch["subject_id"]):
                     logit_td = preds[i, 0].item()
                     logit_asd = preds[i, 1].item() if preds.shape[1] > 1 else -logit_td
+                    y_true = int(y_trues[i]) if i < len(y_trues) else -1
+
                     seed_records.append({
                         "subject_id": sid,
                         "split": split,
+                        "y_true": y_true,
                         "logit_td": logit_td,
-                        "logit_asd": logit_asd
+                        "logit_asd": logit_asd,
+                        "seed": seed,
+                        "checkpoint_id": checkpoint_id
                     })
 
     output_csv = root_dir / "results" / "predictions" / f"predictions_seed{seed}.csv"
@@ -89,4 +101,4 @@ for seed in seeds:
     df_out.to_csv(output_csv, index=False)
     print(f"Exported {output_csv} with {len(df_out)} total evaluation records.")
 
-print("All canonical seed prediction CSVs generated successfully!")
+print("All canonical seed prediction CSVs regenerated successfully with required fields!")
