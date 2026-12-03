@@ -1,0 +1,6 @@
+seed,checkpoint_id,temperature,fit_split,n_calibration,calibration_nll_before,calibration_nll_after,optimizer,optimizer_success,optimizer_nfev,optimizer_message,log_t_bound_low,log_t_bound_high,fit_warning
+42,BrainNetCNN_small_v1_seed42_epoch018_e620d3bf1358,1.4716166264128099,calibration,60,0.6529926402386743,0.6449984195491364,"scipy.optimize.minimize_scalar(method=bounded, optimize_log_T)",True,19,Solution found.,-6.0,6.0,
+43,BrainNetCNN_small_v1_seed43_epoch016_257ef2c0d085,0.42006530959685584,calibration,60,0.6237611724727541,0.595203147188088,"scipy.optimize.minimize_scalar(method=bounded, optimize_log_T)",True,17,Solution found.,-6.0,6.0,
+44,BrainNetCNN_small_v1_seed44_epoch013_643f0bc991fd,0.3037829949123968,calibration,60,0.6354354164406868,0.5950673861699951,"scipy.optimize.minimize_scalar(method=bounded, optimize_log_T)",True,15,Solution found.,-6.0,6.0,
+45,BrainNetCNN_small_v1_seed45_epoch018_4da9ea5b928c,2.2093856344638887,calibration,60,0.7003379167689325,0.6588397432964632,"scipy.optimize.minimize_scalar(method=bounded, optimize_log_T)",True,18,Solution found.,-6.0,6.0,
+46,BrainNetCNN_small_v1_seed46_epoch013_00c04ba50961,0.7849916428364673,calibration,60,0.614678241036718,0.611588805783384,"scipy.optimize.minimize_scalar(method=bounded, optimize_log_T)",True,18,Solution found.,-6.0,6.0,

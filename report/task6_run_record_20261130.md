@@ -38,5 +38,6 @@ Overall shift-detection ROC-AUC was 0.578 ± 0.009 and average precision was 0.7
 ## Outputs
 
 - Aggregate interpretation: `report/task6_cnn_v1_exclude_20261130/final_results_interpretation_v1.md`
+- Aggregate Task 6 tables and figures: `results/task6_cnn_v1_exclude_20261130/`
 - Participant-level predictions, checkpoints, and manifests remain in the local Task 6 input bundle; they are not included in this repository.
-- Task 3 synthetic preflight and generated figures remain in the local results directory.
+- Task 3 synthetic preflight outputs remain in the local results directory.

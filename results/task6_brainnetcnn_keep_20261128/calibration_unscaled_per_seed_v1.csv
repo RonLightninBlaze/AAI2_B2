@@ -1,0 +1,11 @@
+seed,checkpoint_id,split,n,nll,brier_binary,ece,ece_bins_requested,ece_bins_actual,ece_strategy,temperature
+42,BrainNetCNN_small_v1_seed42_epoch006_15ccc130d333,id_test,79,0.6622713780994419,0.23501526083383129,0.051953968424274126,5,5,quantile_confidence,1.0
+42,BrainNetCNN_small_v1_seed42_epoch006_15ccc130d333,shift_test,222,0.6824334340847911,0.24431504723870642,0.04557508501209348,5,5,quantile_confidence,1.0
+43,BrainNetCNN_small_v1_seed43_epoch006_5e80a8e0da9b,id_test,79,0.6370707952008473,0.22266794944810425,0.0931085572219312,5,5,quantile_confidence,1.0
+43,BrainNetCNN_small_v1_seed43_epoch006_5e80a8e0da9b,shift_test,222,0.6879320092082196,0.24735232327901016,0.06891876212786775,5,5,quantile_confidence,1.0
+44,BrainNetCNN_small_v1_seed44_epoch008_a5cb0aa05991,id_test,79,0.646516114852165,0.2255821007351965,0.08716138846294487,5,5,quantile_confidence,1.0
+44,BrainNetCNN_small_v1_seed44_epoch008_a5cb0aa05991,shift_test,222,0.6948811699485963,0.24982386084732242,0.08620788454874777,5,5,quantile_confidence,1.0
+45,BrainNetCNN_small_v1_seed45_epoch011_65bd2aa58dff,id_test,79,0.7536677582303829,0.24884032512784277,0.13385071225777206,5,5,quantile_confidence,1.0
+45,BrainNetCNN_small_v1_seed45_epoch011_65bd2aa58dff,shift_test,222,0.7716994751811292,0.26874620745379607,0.1698485664034809,5,5,quantile_confidence,1.0
+46,BrainNetCNN_small_v1_seed46_epoch009_35e38d1240e1,id_test,79,0.7409466871041386,0.25166139362586576,0.14552455625542815,5,5,quantile_confidence,1.0
+46,BrainNetCNN_small_v1_seed46_epoch009_35e38d1240e1,shift_test,222,0.723641088318203,0.25792907417939454,0.12766572057418496,5,5,quantile_confidence,1.0
