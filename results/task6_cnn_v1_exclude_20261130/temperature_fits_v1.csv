@@ -1,6 +1,0 @@
-seed,checkpoint_id,temperature,fit_split,n_calibration,calibration_nll_before,calibration_nll_after,optimizer,optimizer_success,optimizer_nfev,optimizer_message,log_t_bound_low,log_t_bound_high,fit_warning
-23,ConnectivityCNN_v1_seed23_epoch016_a2bbc3f7d736,0.39186456966322025,calibration,51,0.676262727208131,0.6665990989218006,"scipy.optimize.minimize_scalar(method=bounded, optimize_log_T)",True,22,Solution found.,-6.0,6.0,
-37,ConnectivityCNN_v1_seed37_epoch011_8a154720eb48,0.45641109177196343,calibration,51,0.6780273876770612,0.6717961962245554,"scipy.optimize.minimize_scalar(method=bounded, optimize_log_T)",True,19,Solution found.,-6.0,6.0,
-41,ConnectivityCNN_v1_seed41_epoch029_b213b87476f8,0.4043455714333232,calibration,51,0.6752220459371632,0.6656190910035049,"scipy.optimize.minimize_scalar(method=bounded, optimize_log_T)",True,18,Solution found.,-6.0,6.0,
-42,ConnectivityCNN_v1_seed42_epoch041_7ab108e7086b,0.47626447967225993,calibration,51,0.6671541482094968,0.657678735976556,"scipy.optimize.minimize_scalar(method=bounded, optimize_log_T)",True,19,Solution found.,-6.0,6.0,
-53,ConnectivityCNN_v1_seed53_epoch015_f49b7b2bb072,0.5394079396307131,calibration,51,0.674723990459782,0.6698796243534242,"scipy.optimize.minimize_scalar(method=bounded, optimize_log_T)",True,23,Solution found.,-6.0,6.0,

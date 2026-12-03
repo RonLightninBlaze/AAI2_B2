@@ -1,9 +1,0 @@
-{
-  "variant": "exclude",
-  "pair_a_manifest_sha256": "2525c8818e55ad7a3ea74d23e8633be04e15d14ec4a9e1ea4167f3c41e899594",
-  "record": "We are now freezing this exclude release for production",
-  "date": "2026-11-26",
-  "pair_a": "Emin",
-  "pair_b": "Rony",
-  "pair_c": "Vinicius"
-}
