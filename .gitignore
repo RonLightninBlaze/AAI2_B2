@@ -20,3 +20,9 @@ notes.md
 *.pdf
 /AAI2_B2-pair-a-task1.zip
 *.code-workspace
+
+# Local Task 6 bundles may contain participant-level predictions and checkpoints.
+/experiments/task6_*_inputs/
+/experiments/task6_*_run_manifest_v1.json
+# Machine-specific provenance notes may contain local paths; aggregate reports are tracked.
+report/task6_*/analysis_notes_v1.md
