@@ -4,6 +4,7 @@ env/
 .env
 __pycache__/
 .pytest_cache/
+.quarto/
 *.py[cod]
 /data/
 synthetic_abide/

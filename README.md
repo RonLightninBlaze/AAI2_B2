@@ -1,97 +1,59 @@
-# AAI2_B2
+# AAI2_B2: OOD detection with ABIDE I
 
-AAI2_B2 studies how confidently a classifier trained on resting-state functional connectivity predicts autism spectrum disorder (ASD) versus typically developing (TD) controls in ABIDE I. The project uses time series from 116 AAL brain regions to build connectivity matrices. A convolutional neural network (CNN) predicts diagnosis, and the evaluation compares classification performance, error detection, distribution shift, and probability calibration.
+This project studies how well autism spectrum disorder (ASD) versus typically developing (TD) classifications generalize when resting-state functional connectivity shifts across age or acquisition site. Each participant is represented by a connectivity matrix built from time series in 116 AAL brain regions. The evaluation covers classification, uncertainty-based error and OOD detection, and probability calibration.
 
-## Project workflow
+## What the experiments found
 
-| Stage | Implementation and handoff |
-| --- | --- |
-| Dataset audit and split design | `src/audit_abide.py` audits metadata and ROI availability. The audit selected age shift A1, with participants under 12 in the shifted group and ages 12 through 25 in the in-distribution pool. [Audit setup](README_task1.md) · [Shift feasibility](report/shift_feasibility_v1.md) · [Split rules](configs/split_spec_v1.yaml) |
-| Dataset preparation | `src/preprocessing.py` builds connectivity matrices, assigns age-based splits, and writes paired releases for the silent-ROI comparison. [Dataset preparation commands](#prepare-the-datasets) |
-| Model training and export | `model/` contains the CNN, training, checkpointing, and raw-logit export. The production runs will use the frozen dataset release. [Model setup](README_TASK2.md) · [Data and checkpoint contracts](report/model_handoff_v1.md) |
-| Evaluation and analysis | `evaluation/` contains classification, calibration, error and shift detection, and participant-level uncertainty estimates. The final analysis will use the production predictions. [Evaluation guide](report/evaluation_handoff_v1.md) · [Metric specification](report/metric_spec_v1.md) |
+The primary `ConnectivityCNN_v1` model had weak OOD detection performance on the age-shift experiment. BrainNetCNN gave stronger results on that comparison, motivating a connectome-specific architecture. The later NYU held-out-site experiment is exploratory: NYU participants had appeared in the earlier age-split data, and model confidence changed little between its ID and NYU groups. It therefore does not establish a clean test on a genuinely unseen site. See the [result interpretation and branch guide](docs/branch_guide.md) for the scope of each result set.
 
-`configs/` holds versioned settings, `experiments/` holds runnable experiment configurations, and `tests/` covers the audit, model, and evaluation. `report/` holds decisions and handoffs.
+## Quick start
 
-The [model comparison handoff](report/model_comparison_handoff_v1.md) records the implemented CNN and L2 logistic-regression baseline, their completed synthetic comparison, commands for comparing them on the future real-data release, and a proposed BrainNetCNN experiment. BrainNetCNN is specified for later implementation; real-data model comparisons are still pending.
-
-## Setup
-
-Run the commands from the project root. The audit and evaluation share one Python environment.
+Use Python 3.12 as the recorded baseline. Create an environment, install a PyTorch build suitable for your CPU/GPU, then install the project requirements:
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate
+# Activate .venv using the command for your shell.
+# Install a suitable PyTorch CPU/CUDA build as described in README_TASK2.md.
 python -m pip install -r requirements.txt
 ```
 
-Training and model tests also require a CPU or GPU build of PyTorch. [Model setup](README_TASK2.md)
+For CUDA, install the matching PyTorch build instead of the generic example above. See [model setup](README_TASK2.md) for the CPU/GPU instructions and the [tested environment record](report/tested_environment_v1.txt).
 
-## Run the components
-
-### Dataset audit
-
-Run the audit contract tests with `python -m pytest -q tests/test_audit_contract.py`. [ABIDE I audit guide](README_task1.md)
-
-Tests that read an audit table run when `data/processed/audit_table_v1.csv` is available. To try the audit with synthetic inputs, use a temporary output root so the checked-in audit outputs and split design are preserved.
+For a local data audit and connectivity build, obtain ABIDE I according to its data-use terms, then run:
 
 ```bash
-audit_run=$(mktemp -d)
-mkdir -p "$audit_run/configs"
-cp configs/data_source_v1.yaml configs/shift_rules_v1.yaml "$audit_run/configs/"
-python -m tests.make_synthetic_abide --out "$audit_run/synthetic_abide"
-ABIDE_DATA_DIR="$audit_run/synthetic_abide" python -m src.audit_abide --root "$audit_run"
-```
-
-### Prepare the datasets
-
-After auditing ABIDE I, build both datasets from the same audit table and cached ROI time series.
-
-```bash
+python -m src.audit_abide
 python -m src.preprocessing
 ```
 
-The command uses `data/processed/audit_table_v1.csv`, the shift and split rules in `configs/`, and the ROI files in `ABIDE_DATA_DIR` or `data/raw/`. Use `--audit`, `--raw-dir`, and `--split-spec` for inputs outside those paths. It writes to `data/processed/connectivity_release_v1/` by default. Use a new directory name with `--output-dir` for each new release.
+The complete data, training, and Task 6 reproduction workflow is in [Reproducing the project](docs/reproducibility.md). The audit and model handoffs are also available in [README_task1.md](README_task1.md), [README_TASK2.md](README_TASK2.md), and [Task 4 readiness](report/task4_readiness_v1.md).
 
-- `keep/` retains affected participants and fills the undefined correlation entries symmetrically with zero. The recorded flat ROI indices are one-based AAL column numbers.
-- `exclude/` filters participants with any flat ROI across all splits by default. Use `--exclude-scope train` to filter just the training set and keep the same validation, calibration, and test sets for both runs.
-- Both variants reuse one assignment generated by sorting participant IDs, shuffling within each diagnosis with the declared seed, and rounding split counts by largest remainder. Each variant includes its own saved matrices, split manifest, exclusions, and model config. The release metadata records the chosen exclusion scope, split counts, and hashes of the audit and split rules.
+## Results and branches
 
-Use the generated model configs to train from the saved datasets. Their release IDs and run IDs also identify the corresponding checkpoints.
+| Result line | Branch | Use |
+| --- | --- | --- |
+| Primary age-shift results | `main` | Accepted `ConnectivityCNN_v1` analysis. |
+| BrainNetCNN age-shift comparison | `experiment/brainnetcnn-task5` | Architecture comparison and corresponding Task 6 outputs. |
+| NYU held-out-site extension | `pair-b-task-6-nyu-site-shift` | Exploratory site-shift analysis and interpretation. |
 
-```bash
-python -m model.train train --config data/processed/connectivity_release_v1/keep/train.yaml
-python -m model.train train --config data/processed/connectivity_release_v1/exclude/train.yaml
-```
+These lines should be read as separate experiments. The NYU branch does not replace the primary result. [Branch guide](docs/branch_guide.md) records the remaining historical refs and cleanup recommendations.
 
-Export each run from its own checkpoint. For example, the keep run with the default seed uses the following command.
+## Project layout
 
-```bash
-python -m model.train export \
-  --checkpoint results/checkpoints/connectivity_release_v1_keep/seed42/best.pt \
-  --splits calibration id_test shift_test
-```
+| Path | Contents |
+| --- | --- |
+| `src/` | ABIDE metadata audit, preprocessing, and release construction. |
+| `model/` | ConnectivityCNN training and prediction export. |
+| `evaluation/` | Frozen metrics for classification, calibration, uncertainty, and OOD detection. |
+| `analysis/` | Task 6 provenance checks, summaries, reports, and plots. |
+| `configs/` | Versioned data, split, model, and evaluation settings. |
+| `experiments/` | Model experiment definitions and synthetic run configuration. |
+| `notebooks/` | Colab and Kaggle workflows for data access and compute handoffs. |
+| `tests/` | Contract checks and synthetic fixtures. |
+| `report/`, `docs/` | Decisions, handoffs, interpretations, and reproducibility instructions. |
 
-The model reads the saved dataset with the same loader for training, resume, and export. Evaluate each variant's prediction CSV on its own. For a direct comparison after excluding participants from all splits, use the held-out participants common to both runs. [Cohort and preprocessing decisions](report/decision_log_v1.md)
+## Data and generated files
 
-### Model and evaluation
+ABIDE I is obtained through the configured Nilearn PCP/C-PAC, filtered-no-global, AAL workflow. Downloaded data and participant-level releases, manifests, predictions, and checkpoints stay in local or approved private storage; they are not checked into Git. The repository contains selected aggregate result artifacts and synthetic fixtures. New generated data and results are ignored by default.
 
-Run the evaluation smoke check on the supplied synthetic predictions.
-
-```bash
-python -m scripts.task3_acceptance --resamples 100 --out-dir results/evaluation_smoke
-```
-
-With PyTorch and the model dependencies installed, run the model tests and a synthetic training job.
-
-```bash
-python -m pytest -q tests/task2
-python -m model.train train --config experiments/synthetic_smoke_v1.yaml --device cpu --run-id synthetic_smoke_local_v1
-```
-
-## Data and prediction contracts
-
-- The model takes `float32` connectivity matrices with shape `[N, 1, 116, 116]`. Its two logits are ordered TD, ASD, with labels `0` and `1` respectively.
-- The manifest assigns each participant to one of `train`, `validation`, `calibration`, `id_test`, or `shift_test`. Validation is used for model selection. Fit temperature on the calibration split and reserve the two test sets for evaluation.
-- Prediction CSVs include `subject_id`, `split`, `y_true`, `logit_td`, `logit_asd`, `seed`, and `checkpoint_id`. Error and shift detection use one minus maximum softmax probability.
-- Keep participant-level inputs, split manifests, and production outputs local under `data/` and `results/`. The versioned results contain aggregate audit evidence and a synthetic model run.
+PDFs are ignored by Git. Keep the scientific note PDF as a separate deliverable; this repository README covers the code and experiment provenance.
