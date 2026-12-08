@@ -1,7 +1,9 @@
 # Reproducing the project
 
-This repository contains the analysis code, experiment definitions, notebooks,
-synthetic fixtures, and selected aggregate outputs. It does not contain the
+Across its result branches, this repository contains the analysis code,
+experiment definitions, notebooks, synthetic fixtures, and selected aggregate
+outputs. The `main` branch does not contain the Task 6 runner; it is available
+on `pair-b-task-6-nyu-site-shift`. The repository does not contain the
 ABIDE-I participant-level inputs or private production releases. Reproducing a
 scientific result therefore requires the same source release and the matching
 manifests and predictions, or rebuilding them from ABIDE-I under the applicable
@@ -44,7 +46,7 @@ releases. The default release is under
 `data/processed/connectivity_release_v1/`; use a new versioned output directory
 for a new build. Details and input overrides are in
 [README_task1.md](../README_task1.md), [the dataset contract](../report/dataset_contract_v1.md),
-and [Task 4 readiness](../report/task4_readiness_v1.md).
+[the data QC report](../report/data_qc_report_v1.md), and [the decision log](../report/decision_log_v1.md).
 
 Participant-level matrices and split manifests stay in local or institutionally
 approved storage. Do not add them to Git. A new release is not accepted merely
@@ -68,16 +70,18 @@ training and export workflow is documented in
 [README_TASK2.md](../README_TASK2.md) and
 [the model handoff](../report/model_handoff_v1.md). The BrainNetCNN age-shift
 experiment is documented on `experiment/brainnetcnn-task5`; the NYU workflow
-and its limits are described in [site-shift procedure](site_shift_nyu_v1.md).
+and its limits are described in the [site-shift procedure on its branch](https://github.com/RonLightninBlaze/AAI2_B2/blob/pair-b-task-6-nyu-site-shift/docs/site_shift_nyu_v1.md).
 
 ## 4. Regenerate Task 6 tables, reports, and figures
 
-Task 6 reads the frozen split manifest, its Task 4 release manifest, and the
-Task 5 run manifest with the prediction CSVs named by that manifest. It checks
-hashes and provenance, then writes aggregate tables, reports, and figures. The
-participant-level prediction files and manifests must be supplied from the
-matching private run. Use fresh output locations or pass `--overwrite` only
-when intentionally replacing an existing run.
+The Task 6 runner is currently available on
+`pair-b-task-6-nyu-site-shift`, not on `main`. Switch to that branch before
+running it. The runner reads the frozen split manifest, its Task 4 release
+manifest, and the Task 5 run manifest with the prediction CSVs named by that
+manifest. It checks hashes and provenance, then writes aggregate tables,
+reports, and figures. The participant-level prediction files and manifests
+must be supplied from the matching private run. Use fresh output locations or
+pass `--overwrite` only when intentionally replacing an existing run.
 
 ```bash
 python -m scripts.run_final_analysis \
@@ -94,12 +98,12 @@ The final analysis entry point is `scripts/run_final_analysis.py`; aggregation
 and plotting are implemented in `analysis/`. The command regenerates the
 tables and figures from the supplied inputs. It does not recreate upstream
 training or derive a new data release. See
-[final analysis integration](final_analysis_integration_v1.md) for manifest
-contracts, integrity checks, and output names.
+[final analysis integration on the runner branch](https://github.com/RonLightninBlaze/AAI2_B2/blob/pair-b-task-6-nyu-site-shift/docs/final_analysis_integration_v1.md)
+for manifest contracts, integrity checks, and output names.
 
 Selected aggregate Task 6 artifacts are committed on the result branches. The
 NYU branch additionally records its cohort restriction, sample counts, and
-exploratory status in [the NYU interpretation report](../report/task6_brainnetcnn_nyu_site_shift_20261130/final_results_interpretation_v1.md).
+exploratory status in [the NYU interpretation report](https://github.com/RonLightninBlaze/AAI2_B2/blob/pair-b-task-6-nyu-site-shift/report/task6_brainnetcnn_nyu_site_shift_20261130/final_results_interpretation_v1.md).
 To identify which branch contains each result set, see [the branch guide](branch_guide.md).
 
 ## 5. Repository map
@@ -109,7 +113,7 @@ To identify which branch contains each result set, see [the branch guide](branch
 | `src/` | ABIDE audit, preprocessing, and release construction. |
 | `model/` | ConnectivityCNN training and prediction export. |
 | `evaluation/` | Frozen metric, calibration, uncertainty, and OOD evaluation code. |
-| `analysis/` | Task 6 provenance validation, aggregation, reporting, and plots. |
+| `analysis/` | Task 6 provenance validation, aggregation, reporting, and plots (runner branch). |
 | `configs/` | Versioned split, preprocessing, model, and evaluation settings. |
 | `experiments/` | Synthetic runs and model experiment configurations. |
 | `notebooks/` | Colab/Kaggle workflows for data access and compute handoffs. |

@@ -21,8 +21,8 @@ in `docs/site_shift_nyu_v1.md`.
 
 | Branch | Relationship | Suggested handling |
 | --- | --- | --- |
-| `pair-b-task-6` | Earlier Task 6 integration point; its tip is an ancestor of `pair-b-task-6-nyu-site-shift`. | No longer needed for new work once the NYU branch is retained. It can be archived or its branch pointer removed after the team confirms that history is sufficient. |
-| `origin/pair-a-task4-release` | Its changes are included in `main` through the reviewed merge (PR #1). | Keep the PR/merge record. The remote branch can be retired after the handoff is complete. |
+| `pair-b-task-6` | Earlier Task 6 integration point; its commits are ancestors of `pair-b-task-6-nyu-site-shift`. | Its local and remote branch pointers have been removed; the history remains in the NYU branch. |
+| `pair-a-task4-release` | Its changes are included in `main` through the reviewed merge (PR #1). | Its remote branch pointer has been removed; the PR and merge remain in GitHub history. |
 | `archive/legacy-pair-b-task6` | Preserved history from the older `pair-b-task6` line, including its distinct real-data multi-seed run; it is not an ancestor of the current NYU branch. | Keep as an archive. Use the three result branches above for active work. |
 
 ## Suggested steady state

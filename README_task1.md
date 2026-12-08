@@ -5,7 +5,7 @@ No connectivity matrices and no model training happen here (those are Task 4 and
 
 ## Run on a laptop
 
-Activate the shared Python environment before running the audit. The first run downloads the selected ROI time series into `data/raw/`. Running the audit at the project root writes the aggregate results, split specification, and draft feasibility memo there. [Project setup](README.md#setup)
+Activate the shared Python environment before running the audit. The first run downloads the selected ROI time series into `data/raw/`. Running the audit at the project root writes the aggregate results, split specification, and draft feasibility memo there. [Project setup](README.md#environment-setup)
 
 ```bash
 python -m src.audit_abide
@@ -18,7 +18,7 @@ Open `notebooks/run_task1_colab.ipynb` and run the cells top to bottom (data goe
 
 ## Practice offline
 
-Run the synthetic audit in a temporary output directory to keep the invented results separate from the ABIDE I audit. [Synthetic audit commands](README.md#dataset-audit)
+Run the synthetic audit in a temporary output directory to keep the invented results separate from the ABIDE I audit. [ABIDE I audit and preparation commands](README.md#rebuild-the-abide-i-release)
 
 ## Files
 
