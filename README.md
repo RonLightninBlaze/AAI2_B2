@@ -55,5 +55,3 @@ These lines should be read as separate experiments. The NYU branch does not repl
 ## Data and generated files
 
 ABIDE I is obtained through the configured Nilearn PCP/C-PAC, filtered-no-global, AAL workflow. Downloaded data and participant-level releases, manifests, predictions, and checkpoints stay in local or approved private storage; they are not checked into Git. The repository contains selected aggregate result artifacts and synthetic fixtures. New generated data and results are ignored by default.
-
-PDFs are ignored by Git. Keep the scientific note PDF as a separate deliverable; this repository README covers the code and experiment provenance.
